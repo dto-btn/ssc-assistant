@@ -109,7 +109,7 @@ describe("importSuggestion", () => {
     const store = configureStore({ reducer: rootReducer });
     const longContext = {
       ...context,
-      original_query: "q".repeat(20_001),
+      original_query: "q".repeat(2_000),
       content: "a".repeat(25_000),
     };
     const sessionId = store.dispatch(importSuggestion({ handoffId: "long", context: longContext }));

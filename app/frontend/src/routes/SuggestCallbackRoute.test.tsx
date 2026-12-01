@@ -182,6 +182,16 @@ describe("suggest callback to playground", () => {
     });
   }
 
+  it("rejects an oversized saved answer without modifying conversations", async () => {
+    respondWith({ ...context, content: "a".repeat(100_001) });
+    const { store } = setup();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      i18n.t("playground:suggestion.errors.validation"),
+    );
+    expect(store.getState().sessions.sessions).toHaveLength(1);
+    expect(store.getState().chat.messages).toHaveLength(0);
+  });
+
   it("validates malformed navigation state", async () => {
     setup({ pathname: "/playground", state: {
       otherState: "preserved",

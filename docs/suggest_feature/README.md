@@ -133,6 +133,11 @@ creates another conversation, even for the same question.
 Missing identifiers, API failures (`success: false`), invalid response shapes, and
 network/unknown failures display persistent errors in the selected interface
 language (English or French). Local-save failures also display an explicit warning.
+Successful responses are rejected as invalid if the question exceeds 2,000
+characters, the answer exceeds 100,000 characters, there are more than 50
+citations, a citation title exceeds 500 characters, or a citation URL exceeds
+8,192 characters. Existing preserved messages are limited to 100,000 characters
+when saved locally; their in-memory content is unchanged.
 Language changes are saved in the shared language-preference cookie, so opening
 the callback through a full-page navigation preserves the selected interface
 language even when the link is missing its suggestion identifier.

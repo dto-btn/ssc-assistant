@@ -1,6 +1,6 @@
 import z from "zod";
 
-const SafeCitationUrl = z.string().refine(
+const SafeCitationUrl = z.string().max(8_192).refine(
     (url) => {
         if (/[\u0000-\u001f\u007f\\]/.test(url)) return false;
         if (url.startsWith("/") && !url.startsWith("//")) return true;
@@ -12,16 +12,16 @@ const SafeCitationUrl = z.string().refine(
 export const SuggestionContextSuccessSchema = z.object({
     success: z.literal(true),
     language: z.enum(["en", "fr"]),
-    original_query: z.string(),
+    original_query: z.string().max(2_000),
     timestamp: z.string().datetime(),
     requester: z.string(),
-    content: z.string(),
+    content: z.string().max(100_000),
     citations: z.array(
         z.object({
-            title: z.string(),
+            title: z.string().max(500),
             url: SafeCitationUrl
         })
-    )
+    ).max(50)
 });
 
 export const SuggestionContextFailureSchema = z.object({

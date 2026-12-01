@@ -39,6 +39,24 @@ describe("suggestion context validation", () => {
   });
 
   it.each([
+    ["question", { original_query: "q".repeat(2_000) }, { original_query: "q".repeat(2_001) }],
+    ["answer", { content: "a".repeat(100_000) }, { content: "a".repeat(100_001) }],
+    ["title", { citations: [{ title: "t".repeat(500), url: "/source" }] }, { citations: [{ title: "t".repeat(501), url: "/source" }] }],
+    ["citation count", { citations: Array.from({ length: 50 }, () => ({ title: "Source", url: "/source" })) }, { citations: Array.from({ length: 51 }, () => ({ title: "Source", url: "/source" })) }],
+    ["URL", { citations: [{ title: "Source", url: `/${"a".repeat(8_191)}` }] }, { citations: [{ title: "Source", url: `/${"a".repeat(8_192)}` }] }],
+  ])("enforces the %s limit on responses and hand-offs", (_field, allowed, oversized) => {
+    for (const [value, valid] of [[allowed, true], [oversized, false]] as const) {
+      const candidate = { ...context, ...value };
+      expect(SuggestionContextSchema.safeParse(candidate).success).toBe(valid);
+      expect(SuggestionHandoffSchema.safeParse({
+        handoffId: "handoff",
+        success: true,
+        context: candidate,
+      }).success).toBe(valid);
+    }
+  });
+
+  it.each([
     "https://example.com/source",
     "HTTP://example.com/source",
     "/pmcoe/source",

@@ -169,6 +169,29 @@ describe("playground persistence migration", () => {
     });
   });
 
+  it("caps oversized preserved messages only in the saved copy, keeping other conversations", () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const oversized = {
+      id: "m1", sessionId: "imported", role: "assistant", timestamp: 1,
+      content: "a".repeat(100_001), preserveFullContent: true,
+      citations: [{ title: "Source", url: "/source" }],
+    };
+    const exact = {
+      id: "m2", sessionId: "imported", role: "assistant", timestamp: 2,
+      content: "b".repeat(100_000), preserveFullContent: true,
+    };
+    const other = { id: "m3", sessionId: "other", role: "user", timestamp: 3, content: "Keep me" };
+    const state = { chat: { messages: [oversized, exact, other] } };
+    expect(saveChatState(state)).toBe(true);
+    expect(saveChatState(state)).toBe(true);
+    expect(warning).toHaveBeenCalledTimes(1);
+    expect(loadChatState()).toMatchObject({
+      chat: { messages: [{ ...oversized, content: "a".repeat(100_000) }, exact, other] },
+    });
+    expect(oversized.content).toHaveLength(100_001);
+    expect(saveChatState({ chat: { messages: [other] } })).toBe(true);
+  });
+
   it("detects when only transient slices changed so persistence can be skipped", () => {
     const previous = createPersistableState({
       chat: { messages: [] },
