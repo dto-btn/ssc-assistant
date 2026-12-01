@@ -132,14 +132,14 @@ describe("importSuggestion", () => {
   });
 
   describe("suggestion session selection", () => {
-    it("restores an existing session and returns its language", () => {
+    it("restores an existing session", () => {
       const store = configureStore({ reducer: rootReducer });
       store.dispatch(addSession({
         id: "imported", name: "Imported", createdAt: 1, isNewChat: false, language: "fr",
       }));
       store.dispatch(addSession({ id: "other", name: "Other", createdAt: 2, isNewChat: false }));
 
-      expect(store.dispatch(restoreSuggestionSession("imported"))).toBe("fr");
+      store.dispatch(restoreSuggestionSession("imported"));
       expect(store.getState().sessions.currentSessionId).toBe("imported");
       expect(store.getState().sessions.sessions).toHaveLength(2);
     });

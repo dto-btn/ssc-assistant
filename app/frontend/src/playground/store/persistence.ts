@@ -142,6 +142,7 @@ export function createPersistableState(
 ): PersistedState {
   const source = asRecord(state);
   const nextState: PersistedState = {};
+
   PERSISTED_SLICE_KEYS.forEach((key: PersistedSliceKey) => {
     if (!(key in source)) {
       return;

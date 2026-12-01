@@ -11,14 +11,13 @@ const MAX_SESSION_NAME = 80;
 
 export const restoreSuggestionSession = (
   sessionId: string | undefined,
-): AppThunk<"en" | "fr" | undefined> => (dispatch, getState) => {
+): AppThunk<void> => (dispatch, getState) => {
   const session = getState().sessions.sessions.find((entry) => entry.id === sessionId);
   if (session) {
     dispatch(setCurrentSession(session.id));
-    return session.language;
+    return;
   }
   dispatch(startNewSession());
-  return undefined;
 };
 
 export const ensureCurrentSession = (): AppThunk<void> => (dispatch, getState) => {

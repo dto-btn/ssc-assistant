@@ -1,3 +1,7 @@
+/**
+ * Restores or imports a suggestion conversation, reports hand-off errors,
+ * and consumes navigation state after handling it.
+ */
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";

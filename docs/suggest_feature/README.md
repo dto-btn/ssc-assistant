@@ -7,6 +7,12 @@ This documents the `/api/suggest` endpoints created mainly for **MySSC+** Drupal
 For development and testing this API endpoint you will need to have an API access token (different than the Oauth token)
 that has the `suggest` role attached to it, here is how to create one for testing purpose (update the secret for whatever you use locally):
 
+The example secret is for isolated local testing only. A historical token was
+signed with it, and the API also uses it as the fallback when `JWT_SECRET` is
+unset. Check dev, staging, and production configuration; if any environment
+uses the example or fallback secret, coordinate rotation to a unique secret and
+replacement of its API keys. Do not share secret values during verification.
+
 ```python
 import jwt
 encoded_jwt = jwt.encode({'roles': ['suggest',]}, 'secret', algorithm='HS256')
