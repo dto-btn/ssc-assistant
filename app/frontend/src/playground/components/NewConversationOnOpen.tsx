@@ -55,9 +55,16 @@ const NewConversationOnOpen = () => {
 
     if (parsed.success && parsed.data.success) {
       const { handoffId, context } = parsed.data;
-      remainingState.suggestionSessionId = dispatch(
+      const { sessionId, saved } = dispatch(
         importSuggestion({ handoffId, context }),
       );
+      remainingState.suggestionSessionId = sessionId;
+      if (!saved) {
+        dispatch(addToast({
+          message: t("suggestion.errors.save"),
+          severity: "error",
+        }));
+      }
       dispatch(addToast({
         message: t("suggestion.opened"),
         severity: "info",

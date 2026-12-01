@@ -6,7 +6,6 @@ import { addSession } from "../slices/sessionSlice";
 import { addMessage } from "../slices/chatSlice";
 import { loadChatState, saveChatState } from "../persistence";
 import type { SuggestionContextSuccess } from "../../../api/suggestionContext.models";
-import i18n from "../../../i18n";
 
 const context: SuggestionContextSuccess = {
   success: true,
@@ -30,7 +29,8 @@ describe("importSuggestion", () => {
       createdAt: 1,
       isNewChat: true,
     }));
-    const sessionId = store.dispatch(importSuggestion({ handoffId: "first", context }));
+    const { sessionId, saved } = store.dispatch(importSuggestion({ handoffId: "first", context }));
+    expect(saved).toBe(true);
     const state = store.getState();
     expect(state.sessions.sessions).toHaveLength(2);
     expect(state.sessions.currentSessionId).toBe(sessionId);
@@ -61,10 +61,10 @@ describe("importSuggestion", () => {
   it("imports a hand-off once, but allows separate visits with the same question", () => {
     const store = configureStore({ reducer: rootReducer });
     const first = store.dispatch(importSuggestion({ handoffId: "first", context }));
-    expect(store.dispatch(importSuggestion({ handoffId: "first", context }))).toBe(first);
+    expect(store.dispatch(importSuggestion({ handoffId: "first", context }))).toEqual(first);
     expect(store.getState().chat.messages).toHaveLength(2);
     const second = store.dispatch(importSuggestion({ handoffId: "second", context }));
-    expect(second).not.toBe(first);
+    expect(second.sessionId).not.toBe(first.sessionId);
     expect(store.getState().sessions.sessions).toHaveLength(2);
     expect(store.getState().chat.messages).toHaveLength(4);
   });
@@ -76,7 +76,7 @@ describe("importSuggestion", () => {
     { query: `${"q".repeat(78)}😀rest`, name: `${"q".repeat(78)}…` },
   ])("limits the session name while keeping the full question", ({ query, name }) => {
     const store = configureStore({ reducer: rootReducer });
-    const sessionId = store.dispatch(importSuggestion({
+    const { sessionId } = store.dispatch(importSuggestion({
       handoffId: "long-name",
       context: { ...context, original_query: query },
     }));
@@ -91,17 +91,22 @@ describe("importSuggestion", () => {
     });
   });
 
-  it("surfaces persistence failures in the interface language", () => {
+  it("reports persistence failures and retries a previously imported hand-off", () => {
     const store = configureStore({ reducer: rootReducer });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Quota exceeded", "QuotaExceededError");
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    store.dispatch(importSuggestion({ handoffId: "first", context }));
-    expect(store.getState().toast.toasts[0]).toMatchObject({
-      severity: "error",
-      message: i18n.t("playground:suggestion.errors.save"),
+    const first = store.dispatch(importSuggestion({ handoffId: "first", context }));
+    expect(first.saved).toBe(false);
+    expect(store.getState().chat.messages).toHaveLength(2);
+    expect(store.getState().toast.toasts).toHaveLength(0);
+    write.mockRestore();
+    expect(store.dispatch(importSuggestion({ handoffId: "first", context }))).toEqual({
+      sessionId: first.sessionId,
+      saved: true,
     });
+    expect(loadChatState()).toMatchObject({ chat: { messages: store.getState().chat.messages } });
     expect(store.getState().chat.messages).toHaveLength(2);
   });
 
@@ -112,7 +117,7 @@ describe("importSuggestion", () => {
       original_query: "q".repeat(2_000),
       content: "a".repeat(25_000),
     };
-    const sessionId = store.dispatch(importSuggestion({ handoffId: "long", context: longContext }));
+    const { sessionId } = store.dispatch(importSuggestion({ handoffId: "long", context: longContext }));
     store.dispatch(addMessage({ sessionId, role: "user", content: "q".repeat(20_001) }));
     store.dispatch(addMessage({ sessionId, role: "assistant", content: "a".repeat(25_000) }));
     expect(saveChatState(store.getState())).toBe(true);

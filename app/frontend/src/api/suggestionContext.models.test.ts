@@ -85,6 +85,19 @@ describe("suggestion context validation", () => {
     }).success).toBe(false);
   });
 
+  it.each([
+    "/source\u0080path",
+    "https://example.com/source\u009fpath",
+  ])("rejects citation URLs containing C1 control characters", (url) => {
+    const unsafeContext = { ...context, citations: [{ title: "Source", url }] };
+    expect(SuggestionContextSchema.safeParse(unsafeContext).success).toBe(false);
+    expect(SuggestionHandoffSchema.safeParse({
+      handoffId: "handoff",
+      success: true,
+      context: unsafeContext,
+    }).success).toBe(false);
+  });
+
   it("rejects malformed navigation hand-offs", () => {
     expect(SuggestionHandoffSchema.safeParse({
       handoffId: "handoff",

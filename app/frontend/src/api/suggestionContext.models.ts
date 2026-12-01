@@ -2,7 +2,7 @@ import z from "zod";
 
 const SafeCitationUrl = z.string().max(8_192).refine(
     (url) => {
-        if (/[\u0000-\u001f\u007f\\]/.test(url)) return false;
+        if (/[\p{Cc}\\]/u.test(url)) return false;
         if (url.startsWith("/") && !url.startsWith("//")) return true;
         return /^https?:\/\//i.test(url) && z.string().url().safeParse(url).success;
     },

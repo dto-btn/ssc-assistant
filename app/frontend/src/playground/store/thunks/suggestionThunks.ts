@@ -5,9 +5,7 @@ import { addMessage } from "../slices/chatSlice";
 import { addSession, setCurrentSession } from "../slices/sessionSlice";
 import { requestArchive } from "../middleware/archiverMiddleware";
 import { saveChatState } from "../persistence";
-import { addToast } from "../slices/toastSlice";
 import { startNewSession } from "./sessionThunks";
-import i18n from "../../../i18n";
 
 const MAX_SESSION_NAME = 80;
 
@@ -35,13 +33,13 @@ export const importSuggestion = ({
 }: {
   handoffId: string;
   context: SuggestionContextSuccess;
-}): AppThunk<string> => (dispatch, getState) => {
+}): AppThunk<{ sessionId: string; saved: boolean }> => (dispatch, getState) => {
   const existing = getState().sessions.sessions.find(
     (session) => session.suggestionHandoffId === handoffId,
   );
   if (existing) {
     dispatch(setCurrentSession(existing.id));
-    return existing.id;
+    return { sessionId: existing.id, saved: saveChatState(getState()) };
   }
 
   const sessionId = uuidv4();
@@ -75,11 +73,5 @@ export const importSuggestion = ({
   dispatch(requestArchive({ sessionId }));
 
   // Persist the completed transcript before its navigation payload is consumed.
-  if (!saveChatState(getState())) {
-    dispatch(addToast({
-      message: i18n.t("playground:suggestion.errors.save"),
-      severity: "error",
-    }));
-  }
-  return sessionId;
+  return { sessionId, saved: saveChatState(getState()) };
 };

@@ -155,6 +155,26 @@ describe("suggest callback to playground", () => {
     ]);
   });
 
+  it.each(["en", "fr"])("shows a save failure in the %s interface language", async (language) => {
+    await i18n.changeLanguage(language);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+    const { store } = setup({
+      pathname: "/playground",
+      state: { suggestionHandoff: { handoffId: "failed-save", success: true, context } },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      i18n.t("playground:suggestion.errors.save", { lng: language }),
+    );
+    expect(store.getState().chat.messages).toHaveLength(2);
+    expect(store.getState().sessions.sessions).toHaveLength(2);
+    expect(screen.getByTestId("location")).toHaveTextContent("suggestionSessionId");
+    expect(screen.getByTestId("location")).not.toHaveTextContent("suggestionHandoff");
+    expect(store.getState().toast.toasts.map(({ severity }) => severity)).toEqual(["error", "info"]);
+  });
+
   for (const language of ["en", "fr"]) {
     it.each([
       ["missing", "suggestion.errors.missing"],
