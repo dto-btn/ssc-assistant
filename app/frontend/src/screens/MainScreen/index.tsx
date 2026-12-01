@@ -15,7 +15,7 @@ import { v4 as uuidv4 } from "uuid";
 import { bookReservation } from "../../api/api";
 import { UserContext } from "../../stores/UserContext";
 import { DeleteConversationConfirmation } from "../../components/DeleteConversationConfirmation";
-import { useLocation } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { SuggestionHandoffSchema } from "../../api/suggestionContext.models";
 import { z } from "zod";
 import { useAppStore } from "../../stores/AppStore";
@@ -30,6 +30,11 @@ import { useApiRequestService } from "./useApiRequestService";
 import { tt } from "../../i18n/tt";
 import Suggestions from "../../components/Suggestions";
 import type { PlaygroundExportFormat } from "../../playground/export/sessionExport";
+
+export const escapeMd = (value: string): string =>
+  value
+    .replace(/[\\`*_{}\[\]()#+\-.!|<>]/g, "\\$&")
+    .replace(/\s+/g, " ");
 
 const MainScreen = () => {
   const { t } = useTranslation();
@@ -70,6 +75,7 @@ const MainScreen = () => {
   const userData = useContext(UserContext);
 
   const location = useLocation();
+  const navigate = useNavigate();
   const [chatIndexToLoadOrDelete, setChatIndexToLoadOrDelete] = useState<
     number | null
   >(null);
@@ -377,6 +383,10 @@ const MainScreen = () => {
         console.error("Suggestion hand-off failed validation", parsed.error.issues);
         showSnackbar(t("playground:suggestion.errors.validation"), SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR);
       }
+      navigate(
+        { pathname: location.pathname, search: location.search, hash: location.hash },
+        { replace: true, state: null },
+      );
       return;
     }
 
@@ -390,13 +400,10 @@ const MainScreen = () => {
       conversationString += parsedSuggestionContext.context.content;
       conversationString += "\n\n";
       conversationString += parsedSuggestionContext.context.citations
-        .flatMap((citation) => {
-          return `
-#### ${citation.title} [link](${citation.url})
-
-`;
-        })
-        .join("\n\n");
+        .map((citation) =>
+          `- [${escapeMd(citation.title)}](<${citation.url.replace(/\s+/g, " ")}>)`
+        )
+        .join("\n");
 
       // now create a new conversation with the context
       const newChatIndex = chatHistoriesDescriptions.length;
@@ -460,9 +467,17 @@ const MainScreen = () => {
           );
       }
     }
+    navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      { replace: true, state: null },
+    );
   }, [
     location.state,
     location.key,
+    location.pathname,
+    location.search,
+    location.hash,
+    navigate,
     t,
     showSnackbar,
     chatHistoriesDescriptions,
