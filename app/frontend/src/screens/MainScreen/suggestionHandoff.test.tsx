@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from "react-router";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import MainScreen from "./index";
 import { useAppStore } from "../../stores/AppStore";
 import { useChatStore } from "../../stores/ChatStore";
@@ -179,5 +181,43 @@ describe("legacy suggestion hand-off", () => {
       undefined,
       "info",
     );
+  });
+
+  it("renders citation titles as literal, descriptive link text", () => {
+    const title = "# Guide [extra](https://other.example/)\n- **bold** `code` <b>HTML</b> \\ ! |";
+    setup({
+      suggestionHandoff: {
+        ...handoff("citation-title"),
+        context: { ...context, citations: [{ title, url: "https://example.com/source" }] },
+      },
+    });
+    const completion = useChatStore.getState().getCurrentChatHistory().chatItems[1];
+    if (!("message" in completion)) throw new Error("Expected an imported completion");
+    const { container } = render(<Markdown remarkPlugins={[remarkGfm]}>{completion.message.content}</Markdown>);
+
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: title.replace(/\s+/g, " ") }))
+      .toHaveAttribute("href", "https://example.com/source");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(container.querySelector("h1, h2, h3, h4, strong, code, b")).toBeNull();
+  });
+
+  it.each([
+    ["https://example.com/a file(1).pdf", "https://example.com/a%20file(1).pdf"],
+    ["https://example.com/two  spaces.pdf", "https://example.com/two%20%20spaces.pdf"],
+    ["https://example.com/a>b<c.pdf", "https://example.com/a%3Eb%3Cc.pdf"],
+  ])("preserves a citation destination containing Markdown delimiters: %s", (url, expectedHref) => {
+    setup({
+      suggestionHandoff: {
+        ...handoff("citation-url"),
+        context: { ...context, citations: [{ title: "Source document", url }] },
+      },
+    });
+    const completion = useChatStore.getState().getCurrentChatHistory().chatItems[1];
+    if (!("message" in completion)) throw new Error("Expected an imported completion");
+    render(<Markdown remarkPlugins={[remarkGfm]}>{completion.message.content}</Markdown>);
+
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Source document" })).toHaveAttribute("href", expectedHref);
   });
 });

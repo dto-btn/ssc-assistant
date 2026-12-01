@@ -400,9 +400,10 @@ const MainScreen = () => {
       conversationString += parsedSuggestionContext.context.content;
       conversationString += "\n\n";
       conversationString += parsedSuggestionContext.context.citations
-        .map((citation) =>
-          `- [${escapeMd(citation.title)}](<${citation.url.replace(/\s+/g, " ")}>)`
-        )
+        .map((citation) => {
+          const url = citation.url.replace(/[<>\s]/g, (character) => encodeURIComponent(character));
+          return `- [${escapeMd(citation.title)}](<${url}>)`;
+        })
         .join("\n");
 
       // now create a new conversation with the context
