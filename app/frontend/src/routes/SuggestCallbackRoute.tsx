@@ -1,6 +1,4 @@
 import { useEffect } from "react";
-import { Box, CircularProgress, Typography } from "@mui/material";
-import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { v4 as uuidv4 } from "uuid";
 import { getSuggestionContext } from "../api/suggestionContext.api";
@@ -8,9 +6,9 @@ import {
   SuggestionContextSchema,
   type ParsedSuggestionContext,
 } from "../api/suggestionContext.models";
+import { SuggestionLoadingStatus } from "./SuggestionLoadingStatus";
 
 export const SuggestCallbackRoute = () => {
-  const { t } = useTranslation("playground");
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const suggestionContextId = searchParams.get("suggestionContextId");
@@ -108,10 +106,5 @@ export const SuggestCallbackRoute = () => {
     };
   }, [suggestionContextId, navigate]);
 
-  return (
-    <Box role="status" aria-live="polite" sx={{ p: 4, display: "flex", gap: 2, alignItems: "center" }}>
-      <CircularProgress size={24} aria-hidden="true" />
-      <Typography>{t("suggestion.loading")}</Typography>
-    </Box>
-  );
+  return <SuggestionLoadingStatus />;
 };

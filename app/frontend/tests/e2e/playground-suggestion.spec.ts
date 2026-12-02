@@ -26,6 +26,36 @@ test.beforeEach(async ({ page, playground }) => {
   await playground.goto();
 });
 
+test("centres the loading status while the suggestion request is pending", async ({ page }) => {
+  let releaseRequest!: () => void;
+  const pendingRequest = new Promise<void>((resolve) => {
+    releaseRequest = resolve;
+  });
+  await page.route("**/api/1.0/suggest?**", async (route) => {
+    await pendingRequest;
+    await route.fulfill({ json: suggestion });
+  });
+  try {
+    await page.goto("/suggest-callback?suggestionContextId=test");
+    const status = page.getByRole("status");
+    await expect(status).toContainText("Loading your suggestion...");
+    const position = await status.evaluate((element) => {
+      const spinner = element.children[0].getBoundingClientRect();
+      const message = element.children[1].getBoundingClientRect();
+      return {
+        x: (spinner.left + message.right) / 2,
+        y: (message.top + message.bottom) / 2,
+        viewportX: window.innerWidth / 2,
+        viewportY: window.innerHeight / 2,
+      };
+    });
+    expect(Math.abs(position.x - position.viewportX)).toBeLessThan(4);
+    expect(position.y).toBeCloseTo(position.viewportY, 0);
+  } finally {
+    releaseRequest();
+  }
+});
+
 test("imports a callback into the sidebar, renders citations, and survives refresh once", async ({
   page, playground, mockPlayground,
 }) => {
