@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { rootReducer } from "..";
 import { importSuggestion } from "./suggestionThunks";
+import { ensureCurrentSession, restoreOrStartSession } from "./sessionThunks";
 import { addSession } from "../slices/sessionSlice";
 import { addMessage } from "../slices/chatSlice";
 import { loadChatState, saveChatState } from "../persistence";
@@ -40,6 +41,7 @@ describe("importSuggestion", () => {
       language: "fr",
       suggestionHandoffId: "first",
     });
+
     expect(state.chat.messages).toMatchObject([
       { sessionId, role: "user", content: context.original_query },
       {
@@ -53,6 +55,29 @@ describe("importSuggestion", () => {
     expect(loadChatState()).toMatchObject({
       sessions: state.sessions,
       chat: { messages: state.chat.messages },
+    });
+  });
+
+  describe("session initialization thunks", () => {
+    it("restores a known session or starts a draft if it is missing", () => {
+      const store = configureStore({ reducer: rootReducer });
+      store.dispatch(addSession({ id: "saved", name: "Saved", createdAt: 1, isNewChat: false }));
+      store.dispatch(addSession({ id: "other", name: "Other", createdAt: 2, isNewChat: false }));
+      store.dispatch(restoreOrStartSession("saved"));
+      expect(store.getState().sessions.currentSessionId).toBe("saved");
+      store.dispatch(restoreOrStartSession("missing"));
+      expect(store.getState().sessions.sessions.find(
+        (session) => session.id === store.getState().sessions.currentSessionId,
+      )?.isNewChat).toBe(true);
+    });
+
+    it("creates a session only when none is selected", () => {
+      const store = configureStore({ reducer: rootReducer });
+      store.dispatch(ensureCurrentSession());
+      const current = store.getState().sessions.currentSessionId;
+      store.dispatch(ensureCurrentSession());
+      expect(store.getState().sessions.currentSessionId).toBe(current);
+      expect(store.getState().sessions.sessions).toHaveLength(1);
     });
   });
 

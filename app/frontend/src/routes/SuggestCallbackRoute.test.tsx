@@ -92,6 +92,16 @@ describe("suggest callback to playground", () => {
       }),
     ));
 
+  it.each(["en", "fr"])("announces loading in %s while the request is pending", async (language) => {
+    await i18n.changeLanguage(language);
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    setup();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      i18n.t("playground:suggestion.loading", { lng: language }),
+    );
+    expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
+  });
+
   it("imports, renders native citations, and consumes state once under Strict Mode", async () => {
     respondWith(context);
     const { store, rerender } = setup();
@@ -165,7 +175,7 @@ describe("suggest callback to playground", () => {
   });
 
   it("restores an imported session after reload without another API request", async () => {
-    respondWith(context);
+    respondWith({ ...context, language: "fr" });
     const { store, unmount } = setup();
     await screen.findByText(/^The saved answer/, {}, { timeout: 5000 });
     const sessionId = store.getState().sessions.currentSessionId;
@@ -174,6 +184,7 @@ describe("suggest callback to playground", () => {
       preloadedState: { ...store.getState(), ...loadChatState() },
     });
     unmount();
+    await i18n.changeLanguage("en");
     vi.mocked(fetch).mockClear();
     render(
       <Provider store={reloadedStore}>
@@ -188,6 +199,7 @@ describe("suggest callback to playground", () => {
     await screen.findByText(/^The saved answer/, {}, { timeout: 5000 });
     expect(reloadedStore.getState().sessions.currentSessionId).toBe(sessionId);
     expect(reloadedStore.getState().chat.messages).toHaveLength(2);
+    expect(i18n.language).toBe("en");
     expect(fetch).not.toHaveBeenCalled();
   });
 

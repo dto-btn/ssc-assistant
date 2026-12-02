@@ -83,6 +83,11 @@ test("opens French answers in French", async ({ page }) => {
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(page.getByRole("log")).toContainText("Voici la réponse enregistrée");
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("log")).toContainText("Voici la réponse enregistrée");
 });
 
 for (const kind of ["missing", "server", "validation", "network"]) {

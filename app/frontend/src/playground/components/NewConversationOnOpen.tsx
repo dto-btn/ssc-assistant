@@ -8,8 +8,7 @@ import {
 } from "../../api/suggestionContext.models";
 import { useAppDispatch } from "../store/hooks";
 import { addToast } from "../store/slices/toastSlice";
-import { setCurrentSession } from "../store/slices/sessionSlice";
-import { startNewSession } from "../store/thunks/sessionThunks";
+import { ensureCurrentSession, restoreOrStartSession } from "../store/thunks/sessionThunks";
 import { importSuggestion } from "../store/thunks/suggestionThunks";
 
 const errorKeys: Record<SuggestionErrorReason, string> = {
@@ -19,6 +18,11 @@ const errorKeys: Record<SuggestionErrorReason, string> = {
   redirect_with_unknown_error: "suggestion.errors.unknown",
 };
 
+/**
+ * Imports a validated suggestion hand-off once, applies its language, and
+ * replaces navigation state with the imported session ID. On reload, restores
+ * that session without overriding the user's current interface language.
+ */
 const NewConversationOnOpen = () => {
   const dispatch = useAppDispatch();
   const location = useLocation();
@@ -47,18 +51,7 @@ const NewConversationOnOpen = () => {
     if (!Object.hasOwn(state, "suggestionHandoff")) {
       if (!initialized.current) {
         initialized.current = true;
-        const restoredLanguage = dispatch((innerDispatch, getState) => {
-          const session = getState().sessions.sessions.find(
-            (entry) => entry.id === state.suggestionSessionId,
-          );
-          if (session) {
-            innerDispatch(setCurrentSession(session.id));
-            return session.language;
-          }
-          innerDispatch(startNewSession());
-          return undefined;
-        });
-        if (restoredLanguage) changeLanguage(restoredLanguage);
+        dispatch(restoreOrStartSession(state.suggestionSessionId));
       }
       return;
     }
@@ -83,11 +76,7 @@ const NewConversationOnOpen = () => {
         ? errorKeys[parsed.data.errorReason]
         : "suggestion.errors.validation";
       dispatch(addToast({ message: t(errorKey), severity: "error" }));
-      dispatch((innerDispatch, getState) => {
-        if (!getState().sessions.currentSessionId) {
-          innerDispatch(startNewSession());
-        }
-      });
+      dispatch(ensureCurrentSession());
     }
 
     navigate(

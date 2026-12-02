@@ -10,7 +10,7 @@ export const SuggestionContextSuccessSchema = z.object({
     citations: z.array(
         z.object({
             title: z.string(),
-            url: z.string()
+            url: z.string().url().refine((url) => /^https?:\/\//i.test(url), "Citation URL must be http(s)")
         })
     )
 });
@@ -26,9 +26,6 @@ export const SuggestionContextSchema = z.discriminatedUnion("success", [
 ]);
 
 export type SuggestionContext = z.infer<typeof SuggestionContextSchema>;
-
-
-export type SuggestionContextResponseModel = SuggestionContext;
 
 export type SuggestionContextSuccess = z.infer<typeof SuggestionContextSuccessSchema>;
 

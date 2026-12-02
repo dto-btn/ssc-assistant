@@ -38,6 +38,24 @@ describe("suggestion context validation", () => {
     expect(SuggestionContextSchema.safeParse(value).success).toBe(false);
   });
 
+  it.each(["javascript:alert(1)", "data:text/html,hello", "/relative/path", "https://", "ftp://example.com"])(
+    "rejects unsafe or invalid citation URL %s",
+    (url) => {
+      expect(SuggestionContextSchema.safeParse({
+        ...context, citations: [{ title: "Source", url }],
+      }).success).toBe(false);
+    },
+  );
+
+  it.each(["http://example.com/source", "HTTPS://example.com/source"])(
+    "accepts HTTP(S) citation URL %s",
+    (url) => {
+      expect(SuggestionContextSchema.safeParse({
+        ...context, citations: [{ title: "Source", url }],
+      }).success).toBe(true);
+    },
+  );
+
   it("rejects malformed navigation hand-offs", () => {
     expect(SuggestionHandoffSchema.safeParse({
       handoffId: "handoff",
