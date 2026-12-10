@@ -9,6 +9,9 @@
 const CHAT_KEY = "playground_chat_state";
 const MAX_PERSISTED_MESSAGES = 250;
 const MAX_PERSISTED_CONTENT_CHARS = 20_000;
+const MAX_PRESERVED_CONTENT_CHARS = 100_000;
+let lastSaveFailed = false;
+let lastSaveShortenedPreservedContent = false;
 
 type PersistedState = Record<string, unknown>;
 
@@ -43,7 +46,9 @@ const PERSISTED_ACTION_PREFIXES = [
 const asRecord = (value: unknown): Record<string, unknown> =>
   (value && typeof value === "object") ? (value as Record<string, unknown>) : {};
 
-const isPersistableMessage = (message: unknown): message is Record<string, unknown> => {
+type PersistableMessage = Record<string, unknown> & { content: string };
+
+const isPersistableMessage = (message: unknown): message is PersistableMessage => {
   if (!message || typeof message !== "object") {
     return false;
   }
@@ -58,13 +63,19 @@ const isPersistableMessage = (message: unknown): message is Record<string, unkno
   );
 };
 
-const trimMessagesForPersistence = (messages: unknown): unknown[] => {
+const trimMessagesForPersistence = (
+  messages: unknown,
+  onPreservedContentTruncated?: () => void,
+): PersistableMessage[] => {
+  const contentLimit = (message: PersistableMessage) =>
+    message.preserveFullContent === true ? MAX_PRESERVED_CONTENT_CHARS : MAX_PERSISTED_CONTENT_CHARS;
+
   if (
     Array.isArray(messages)
     && messages.length <= MAX_PERSISTED_MESSAGES
     && messages.every(
       (message) => isPersistableMessage(message)
-        && (message as Record<string, any>).content.length <= MAX_PERSISTED_CONTENT_CHARS
+        && message.content.length <= contentLimit(message)
     )
   ) {
     return messages;
@@ -73,23 +84,18 @@ const trimMessagesForPersistence = (messages: unknown): unknown[] => {
   const normalized = normalizePersistedMessages(messages);
   const recent = normalized.slice(-MAX_PERSISTED_MESSAGES);
 
-  return recent.map((entry) => {
-    const record = entry as Record<string, unknown>;
-    const content = typeof record.content === "string"
-      ? record.content.slice(0, MAX_PERSISTED_CONTENT_CHARS)
-      : "";
-
-    return {
-      ...record,
-      content,
-    };
+  return recent.map((message) => {
+    const limit = contentLimit(message);
+    if (message.content.length <= limit) return message;
+    if (message.preserveFullContent === true) onPreservedContentTruncated?.();
+    return { ...message, content: message.content.slice(0, limit) };
   });
 };
 
 /**
  * Drops malformed persisted message entries so hydration cannot crash reducers.
  */
-const normalizePersistedMessages = (messages: unknown): unknown[] => {
+const normalizePersistedMessages = (messages: unknown): PersistableMessage[] => {
   if (!Array.isArray(messages)) {
     return [];
   }
@@ -130,7 +136,10 @@ const migratePersistedState = (parsed: PersistedState): PersistedState => {
 /**
  * Persists redux state to localStorage while excluding sensitive auth data.
  */
-export function createPersistableState(state: unknown): PersistedState {
+export function createPersistableState(
+  state: unknown,
+  onPreservedContentTruncated?: () => void,
+): PersistedState {
   const source = asRecord(state);
   const nextState: PersistedState = {};
 
@@ -142,7 +151,7 @@ export function createPersistableState(state: unknown): PersistedState {
     if (key === "chat") {
       const chat = asRecord(source.chat);
       const nextChat: Record<string, unknown> = {
-        messages: trimMessagesForPersistence(chat.messages),
+        messages: trimMessagesForPersistence(chat.messages, onPreservedContentTruncated),
       };
 
       if (
@@ -232,9 +241,21 @@ export function shouldPersistAction(actionType: string | undefined): boolean {
  */
 export function saveChatState(state: unknown) {
   try {
-    localStorage.setItem(CHAT_KEY, JSON.stringify(createPersistableState(state)));
-  } catch {
-    // ignore persistence errors (quota/unavailable)
+    let shortened = false;
+    const snapshot = createPersistableState(state, () => { shortened = true; });
+    localStorage.setItem(CHAT_KEY, JSON.stringify(snapshot));
+    if (shortened && !lastSaveShortenedPreservedContent) {
+      console.warn("Some imported conversation content was shortened in local storage");
+    }
+    lastSaveShortenedPreservedContent = shortened;
+    lastSaveFailed = false;
+    return true;
+  } catch (error) {
+    if (!lastSaveFailed) {
+      console.error("Could not save playground conversations", error);
+    }
+    lastSaveFailed = true;
+    return false;
   }
 }
 
