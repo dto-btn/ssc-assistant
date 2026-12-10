@@ -407,8 +407,8 @@ const MainScreen = () => {
         .join("\n");
 
       // now create a new conversation with the context
-      const newChatIndex = chatHistoriesDescriptions.length;
-      chatService.setCurrentChatIndex(newChatIndex);
+      const savedChatHistories = PersistenceUtils.getChatHistories();
+      const newChatIndex = savedChatHistories.length;
       const newChatHistory: ChatHistory = {
         chatItems: [
           {
@@ -429,16 +429,33 @@ const MainScreen = () => {
         isTopicSet: true, // Set to true since we have a topic
         staticTools: [],
       };
+      let saved = true;
+      try {
+        PersistenceUtils.setChatHistories([...savedChatHistories, newChatHistory]);
+      } catch (error) {
+        saved = false;
+        console.error("Failed to save imported suggestion to localStorage", error);
+      }
+      chatService.setCurrentChatIndex(newChatIndex);
       setCurrentChatHistory(newChatHistory);
       setChatHistoriesDescriptions([
-        ...chatHistoriesDescriptions,
+        ...savedChatHistories.map(
+          (history, index) => history.description || `Conversation ${index + 1}`,
+        ),
         parsedSuggestionContext.context.original_query,
       ]);
-      showSnackbar(
-        t("playground:suggestion.opened"),
-        undefined,
-        "info",
-      );
+      if (saved) {
+        showSnackbar(
+          t("playground:suggestion.opened"),
+          undefined,
+          "info",
+        );
+      } else {
+        showSnackbar(
+          t("playground:suggestion.errors.save"),
+          SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR,
+        );
+      }
     } else {
       const showError = (msg: string) => {
         showSnackbar(

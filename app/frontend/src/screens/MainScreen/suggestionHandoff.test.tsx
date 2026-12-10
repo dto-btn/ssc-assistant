@@ -27,7 +27,12 @@ vi.mock("../../components/DeleteConversationConfirmation", () => ({
 vi.mock("../../components/layouts/NewLayout", () => ({ default: () => null }));
 vi.mock("../../components/Suggestions", () => ({ default: () => null }));
 vi.mock("../../hooks/useChatService", () => ({
-  useChatService: () => ({ setCurrentChatIndex: useChatStore.getState().setCurrentChatIndex }),
+  useChatService: () => ({
+    setCurrentChatIndex: (index: number) => {
+      localStorage.setItem("currentChatIndex", index.toString());
+      useChatStore.getState().setCurrentChatIndex(index);
+    },
+  }),
 }));
 vi.mock("./useApiRequestService", () => ({
   useApiRequestService: () => ({ isLoading: false }),
@@ -85,6 +90,11 @@ describe("legacy suggestion hand-off", () => {
 
   beforeEach(() => {
     showSnackbar.mockClear();
+    localStorage.clear();
+    localStorage.setItem("chatHistories", JSON.stringify([
+      { ...buildDefaultChatHistory(), description: "Original" },
+    ]));
+    localStorage.setItem("currentChatIndex", "0");
     originalShow = useAppStore.getState().snackbars.show;
     act(() => {
       useAppStore.setState((state) => ({ snackbars: { ...state.snackbars, show: showSnackbar } }));
@@ -129,6 +139,38 @@ describe("legacy suggestion hand-off", () => {
     fireEvent.click(screen.getByText("First"));
     expect(useChatStore.getState().chatHistoriesDescriptions).toHaveLength(3);
     expect(showSnackbar).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists the imported conversation and selects it", () => {
+    const { getLocation } = setup({ suggestionHandoff: handoff("persisted") });
+
+    expect(JSON.parse(localStorage.getItem("chatHistories") || "[]").map(
+      (history: ChatHistory) => history.description,
+    )).toEqual(["Original", "Same question"]);
+    expect(localStorage.getItem("currentChatIndex")).toBe("1");
+    expect(getLocation().state).toBeNull();
+  });
+
+  it("warns when the imported conversation cannot be saved", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation((key) => {
+      if (key === "chatHistories") {
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      }
+    });
+
+    setup({ suggestionHandoff: handoff("unsaved") });
+
+    expect(useChatStore.getState().chatHistoriesDescriptions).toEqual(["Original", "Same question"]);
+    expect(showSnackbar).toHaveBeenCalledWith(
+      i18n.t("playground:suggestion.errors.save"),
+      expect.anything(),
+    );
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to save imported suggestion to localStorage",
+      expect.any(DOMException),
+    );
+    setItem.mockRestore();
   });
 
   it("consumes the hand-off so remounting with retained navigation state does not duplicate the conversation", () => {
