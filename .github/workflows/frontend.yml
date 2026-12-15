@@ -143,7 +143,7 @@ jobs:
     #   run: unzip release.zip
 
     - name: 'Deploy to Azure Web App'
-      uses: azure/webapps-deploy@v3.0.1
+      uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
       with:
         app-name: ${{ inputs.app-name }}
         # az webapp deployment list-publishing-profiles --name ssc-assistant-api --resource-group YourResourceGroupName --xml (save as secret)
