@@ -16,7 +16,8 @@ import { bookReservation } from "../../api/api";
 import { UserContext } from "../../stores/UserContext";
 import { DeleteConversationConfirmation } from "../../components/DeleteConversationConfirmation";
 import { useLocation } from "react-router";
-import { ParsedSuggestionContext, SuggestionContext } from "../../routes/SuggestCallbackRoute";
+import { z } from "zod";
+import { SuggestionHandoffSchema } from "../../api/suggestionContext.models";
 import { useAppStore } from "../../stores/AppStore";
 import Typography from "@mui/material/Typography";
 import { SNACKBAR_DEBOUNCE_KEYS, LEFT_MENU_WIDTH } from "../../constants";
@@ -361,41 +362,27 @@ const MainScreen = () => {
 
   // userData is now provided by App via context; no local fetch here
 
-  const parsedSuggestionContext: ParsedSuggestionContext | null =
-    location.state;
-  const processedSuggestionRef = useRef<string | null>(null);
+  const processedSuggestionRef = useRef(new Set<string>());
   useEffect(() => {
-    // on initial load of page, if state is not null, log the state
-    if (parsedSuggestionContext) {
-      let uniqueKey: string;
-      if (parsedSuggestionContext.success) {
-        const ctx = parsedSuggestionContext.context;
-        if (ctx && ctx.success) {
-          type SuggestionContextSuccess = Extract<SuggestionContext, { success: true }>;
-          uniqueKey = (ctx as SuggestionContextSuccess).original_query;
-        } else {
-          uniqueKey = "context-success-but-no-original-query";
-        }
-      } else {
-        uniqueKey = `error-${parsedSuggestionContext.errorReason}`;
+    const state = z.record(z.unknown()).safeParse(location.state);
+    if (state.success && Object.hasOwn(state.data, "suggestionHandoff")) {
+      const handoff = SuggestionHandoffSchema.safeParse(state.data.suggestionHandoff);
+      const uniqueKey = handoff.success ? `handoff:${handoff.data.handoffId}` : `invalid:${location.key}`;
+      if (processedSuggestionRef.current.has(uniqueKey)) return;
+      processedSuggestionRef.current.add(uniqueKey);
+
+      const showError = (msg: string) => {
+        showSnackbar(msg, SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR);
+        console.error("ERROR: suggestion hand-off", msg);
+      };
+      if (!handoff.success) {
+        console.error("Suggestion hand-off failed validation", handoff.error.issues);
+        showError(t("playground:suggestion.errors.validation"));
+        return;
       }
-      if (processedSuggestionRef.current === uniqueKey) {
-        return; // already handled this context
-      }
-      processedSuggestionRef.current = uniqueKey;
+
+      const parsedSuggestionContext = handoff.data;
       if (parsedSuggestionContext.success) {
-        if (!parsedSuggestionContext.context.success) {
-          // this should never happen
-          alert(
-            "An unknown error occurred while parsing the suggestion context. Your suggestions have not been loaded."
-          );
-          console.error(
-            "ERROR: parsedSuggestionContext:",
-            parsedSuggestionContext
-          );
-          return;
-        }
-        // TODO: create a new conversation with the context.
         let conversationString = "";
         conversationString += parsedSuggestionContext.context.content;
         conversationString += "\n\n";
@@ -436,34 +423,32 @@ const MainScreen = () => {
           parsedSuggestionContext.context.original_query,
         ]);
       } else {
-        const showError = (msg: string) => {
-          showSnackbar(
-            msg,
-            SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR
-          );
-          console.error("ERROR: parsedSuggestionContext", msg);
-        };
         switch (parsedSuggestionContext.errorReason) {
+          case "redirect_because_context_missing":
+            showError(t("playground:suggestion.errors.missing"));
+            break;
           case "redirect_because_context_validation_failed":
             showError(
-              "The suggestion context was in an unknown format. Your suggestions have not been loaded."
+              t("playground:suggestion.errors.validation")
             );
             break;
           case "redirect_because_server_returned_success_false":
             showError(
-              "The server returned an error while parsing the suggestion context. Your suggestions have not been loaded."
+              t("playground:suggestion.errors.server")
             );
             break;
           case "redirect_with_unknown_error":
           default:
             showError(
-              "An unknown error occurred while parsing the suggestion context. Your suggestions have not been loaded."
+              t("playground:suggestion.errors.unknown")
             );
         }
       }
     }
   }, [
-    parsedSuggestionContext,
+    location.state,
+    location.key,
+    t,
     showSnackbar,
     chatHistoriesDescriptions,
     chatService,
