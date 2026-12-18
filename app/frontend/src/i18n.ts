@@ -28,10 +28,27 @@ const frTranslations = extractLanguageData(translations, 'fr');
 const enPGT = extractLanguageData(pgTrans, 'en');
 const frPGT = extractLanguageData(pgTrans, 'fr');
 
+const SUPPORTED_LANGUAGES = ["en", "fr"] as const;
+const savedLanguage = Cookies.get("lang_setting")?.toLowerCase();
+const initialLanguage = SUPPORTED_LANGUAGES.find(
+  (language) => savedLanguage === language || savedLanguage?.startsWith(`${language}-`),
+) ?? "en";
+
+i18n.on('languageChanged', (language: string) => {
+  if (!SUPPORTED_LANGUAGES.some((supported) => supported === language)) return;
+  Cookies.set("lang_setting", language, {
+    expires: 30,
+    path: "/",
+    sameSite: "lax",
+    secure: location.protocol === "https:",
+  });
+});
 
 i18n.use(initReactI18next).init({
   fallbackLng: 'en',
-  lng: Cookies.get("lang_setting"),
+  lng: initialLanguage,
+  supportedLngs: [...SUPPORTED_LANGUAGES],
+  nonExplicitSupportedLngs: true,
   resources: {
     en: {
       translations: enTranslations,
