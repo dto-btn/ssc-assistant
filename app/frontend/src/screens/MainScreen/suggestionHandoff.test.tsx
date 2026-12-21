@@ -118,21 +118,23 @@ describe("legacy suggestion hand-off", () => {
     expect(showSnackbar).not.toHaveBeenCalled();
   });
 
-  it("reports an invalid hand-off without creating a conversation", () => {
+  it.each(["en", "fr"])("reports an invalid hand-off in %s without creating a conversation", async (language) => {
+    await i18n.changeLanguage(language);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     setup({ suggestionHandoff: { success: true } });
     expect(useChatStore.getState().chatHistoriesDescriptions).toEqual(["Original"]);
     expect(showSnackbar).toHaveBeenCalledTimes(1);
     expect(showSnackbar).toHaveBeenCalledWith(
-      i18n.t("playground:suggestion.errors.validation"),
+      i18n.t("playground:suggestion.errors.validation", { lng: language }),
       expect.anything(),
     );
   });
 
   it("imports distinct hand-offs with the same question only once each", () => {
-    setup({ suggestionHandoff: handoff("first") });
+    const { getLocation } = setup({ suggestionHandoff: handoff("first") });
     expect(useChatStore.getState().chatHistoriesDescriptions).toEqual(["Original", "Same question"]);
     fireEvent.click(screen.getByText("First"));
+    expect(getLocation().state).toBeNull();
     expect(useChatStore.getState().chatHistoriesDescriptions).toHaveLength(2);
     fireEvent.click(screen.getByText("Second"));
     expect(useChatStore.getState().chatHistoriesDescriptions).toEqual(["Original", "Same question", "Same question"]);
@@ -151,16 +153,22 @@ describe("legacy suggestion hand-off", () => {
     expect(getLocation().state).toBeNull();
   });
 
-  it("warns when the imported conversation cannot be saved", () => {
+  it.each(["chatHistories", "currentChatIndex"])("warns when saving %s fails", (failedKey) => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation((key) => {
-      if (key === "chatHistories") {
+    const write = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === failedKey) {
         throw new DOMException("Quota exceeded", "QuotaExceededError");
       }
+      write.call(this, key, value);
     });
 
-    setup({ suggestionHandoff: handoff("unsaved") });
+    const { getLocation } = setup({ suggestionHandoff: handoff("unsaved") });
 
+    expect(getLocation().state).toBeNull();
+    expect(localStorage.getItem("currentChatIndex")).toBe("0");
+    expect(useChatStore.getState().currentChatIndex).toBe(1);
+    expect(useChatStore.getState().getCurrentChatHistory().description).toBe("Same question");
     expect(useChatStore.getState().chatHistoriesDescriptions).toEqual(["Original", "Same question"]);
     expect(showSnackbar).toHaveBeenCalledWith(
       i18n.t("playground:suggestion.errors.save"),
@@ -170,7 +178,6 @@ describe("legacy suggestion hand-off", () => {
       "Failed to save imported suggestion to localStorage",
       expect.any(DOMException),
     );
-    setItem.mockRestore();
   });
 
   it("consumes the hand-off so remounting with retained navigation state does not duplicate the conversation", () => {

@@ -41,3 +41,18 @@ export const startNewSession = (): AppThunk<void> => (dispatch, getState) => {
     })
   );
 };
+
+export const restoreOrStartSession = (sessionId: unknown): AppThunk<void> => (dispatch, getState) => {
+  const session = getState().sessions.sessions.find((entry) => entry.id === sessionId);
+  if (session) {
+    dispatch(setCurrentSession(session.id));
+  } else {
+    dispatch(startNewSession());
+  }
+};
+
+export const ensureCurrentSession = (): AppThunk<void> => (dispatch, getState) => {
+  if (!getState().sessions.currentSessionId) {
+    dispatch(startNewSession());
+  }
+};

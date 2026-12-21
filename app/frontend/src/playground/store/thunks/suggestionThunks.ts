@@ -4,27 +4,9 @@ import type { AppThunk } from "..";
 import { addMessage } from "../slices/chatSlice";
 import { addSession, setCurrentSession } from "../slices/sessionSlice";
 import { requestArchive } from "../middleware/archiverMiddleware";
-import { saveChatState } from "../persistence";
-import { startNewSession } from "./sessionThunks";
+import { persistPlaygroundState } from "./persistenceThunks";
 
 const MAX_SESSION_NAME = 80;
-
-export const restoreSuggestionSession = (
-  sessionId: string | undefined,
-): AppThunk<void> => (dispatch, getState) => {
-  const session = getState().sessions.sessions.find((entry) => entry.id === sessionId);
-  if (session) {
-    dispatch(setCurrentSession(session.id));
-    return;
-  }
-  dispatch(startNewSession());
-};
-
-export const ensureCurrentSession = (): AppThunk<void> => (dispatch, getState) => {
-  if (!getState().sessions.currentSessionId) {
-    dispatch(startNewSession());
-  }
-};
 
 export const importSuggestion = ({
   handoffId,
@@ -32,13 +14,14 @@ export const importSuggestion = ({
 }: {
   handoffId: string;
   context: SuggestionContextSuccess;
-}): AppThunk<{ sessionId: string; saved: boolean }> => (dispatch, getState) => {
+}): AppThunk<string> => (dispatch, getState) => {
   const existing = getState().sessions.sessions.find(
     (session) => session.suggestionHandoffId === handoffId,
   );
   if (existing) {
     dispatch(setCurrentSession(existing.id));
-    return { sessionId: existing.id, saved: saveChatState(getState()) };
+    dispatch(persistPlaygroundState("suggestion"));
+    return existing.id;
   }
 
   const sessionId = uuidv4();
@@ -72,5 +55,6 @@ export const importSuggestion = ({
   dispatch(requestArchive({ sessionId }));
 
   // Persist the completed transcript before its navigation payload is consumed.
-  return { sessionId, saved: saveChatState(getState()) };
+  dispatch(persistPlaygroundState("suggestion"));
+  return sessionId;
 };

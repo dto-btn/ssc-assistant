@@ -369,32 +369,32 @@ const MainScreen = () => {
   // userData is now provided by App via context; no local fetch here
 
   const processedSuggestionRef = useRef(new Set<string>());
-  const invalidSuggestionLocationsRef = useRef(new Set<string>());
   useEffect(() => {
     const stateResult = z.record(z.unknown()).safeParse(location.state);
     if (!stateResult.success || !Object.hasOwn(stateResult.data, "suggestionHandoff")) {
       return;
     }
 
-    const parsed = SuggestionHandoffSchema.safeParse(stateResult.data.suggestionHandoff);
-    if (!parsed.success) {
-      if (!invalidSuggestionLocationsRef.current.has(location.key)) {
-        invalidSuggestionLocationsRef.current.add(location.key);
-        console.error("Suggestion hand-off failed validation", parsed.error.issues);
-        showSnackbar(t("playground:suggestion.errors.validation"), SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR);
-      }
-      navigate(
-        { pathname: location.pathname, search: location.search, hash: location.hash },
-        { replace: true, state: null },
-      );
+    const { suggestionHandoff, ...remainingState } = stateResult.data;
+    const parsed = SuggestionHandoffSchema.safeParse(suggestionHandoff);
+    const uniqueKey = parsed.success ? `handoff:${parsed.data.handoffId}` : `invalid:${location.key}`;
+    const consumeHandoff = () => navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      { replace: true, state: Object.keys(remainingState).length ? remainingState : null },
+    );
+    if (processedSuggestionRef.current.has(uniqueKey)) {
+      consumeHandoff();
       return;
     }
+    processedSuggestionRef.current.add(uniqueKey);
 
-    const parsedSuggestionContext = parsed.data;
-    if (processedSuggestionRef.current.has(parsedSuggestionContext.handoffId)) {
+    if (!parsed.success) {
+      console.error("Suggestion hand-off failed validation", parsed.error.issues);
+      showSnackbar(t("playground:suggestion.errors.validation"), SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR);
+      consumeHandoff();
       return;
     }
-    processedSuggestionRef.current.add(parsedSuggestionContext.handoffId);
+    const parsedSuggestionContext = parsed.data;
     if (parsedSuggestionContext.success) {
       let conversationString = "";
       conversationString += parsedSuggestionContext.context.content;
@@ -432,11 +432,12 @@ const MainScreen = () => {
       let saved = true;
       try {
         PersistenceUtils.setChatHistories([...savedChatHistories, newChatHistory]);
+        chatService.setCurrentChatIndex(newChatIndex);
       } catch (error) {
         saved = false;
         console.error("Failed to save imported suggestion to localStorage", error);
+        useChatStore.getState().setCurrentChatIndex(newChatIndex);
       }
-      chatService.setCurrentChatIndex(newChatIndex);
       setCurrentChatHistory(newChatHistory);
       setChatHistoriesDescriptions([
         ...savedChatHistories.map(
@@ -485,10 +486,7 @@ const MainScreen = () => {
           );
       }
     }
-    navigate(
-      { pathname: location.pathname, search: location.search, hash: location.hash },
-      { replace: true, state: null },
-    );
+    consumeHandoff();
   }, [
     location.state,
     location.key,
@@ -498,7 +496,6 @@ const MainScreen = () => {
     navigate,
     t,
     showSnackbar,
-    chatHistoriesDescriptions,
     chatService,
     getDefaultModel,
     setChatHistoriesDescriptions,

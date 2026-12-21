@@ -59,11 +59,12 @@ describe("suggestion context validation", () => {
   it.each([
     "https://example.com/source",
     "HTTP://example.com/source",
-    "/pmcoe/source",
+    "/pmcoe-sept-2025/fr/Charte du projet.docx",
   ])("accepts safe citation URL %s", (url) => {
-    expect(SuggestionContextSchema.safeParse({
-      ...context,
-      citations: [{ title: "Source", url }],
+    const candidate = { ...context, citations: [{ title: "Source", url }] };
+    expect(SuggestionContextSchema.safeParse(candidate).success).toBe(true);
+    expect(SuggestionHandoffSchema.safeParse({
+      handoffId: "handoff", success: true, context: candidate,
     }).success).toBe(true);
   });
 
@@ -72,6 +73,7 @@ describe("suggestion context validation", () => {
     "JaVaScRiPt:alert(1)",
     "java\tscript:alert(1)",
     "data:text/html,hello",
+    "ftp://example.com",
     "//example.com/source",
     "/\\example.com/source",
     "https://",

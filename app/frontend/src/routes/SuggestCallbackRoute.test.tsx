@@ -24,7 +24,7 @@ const context = {
   requester: "mysscplus",
   content: "The saved answer [doc1].",
   citations: [
-    { title: "First source", url: "https://example.com/first" },
+    { title: "First source", url: "/pmcoe-sept-2025/en/Charter EN.docx" },
     { title: "Additional source", url: "https://example.com/additional" },
   ],
 };
@@ -172,7 +172,7 @@ describe("suggest callback to playground", () => {
     expect(store.getState().sessions.sessions).toHaveLength(2);
     expect(screen.getByTestId("location")).toHaveTextContent("suggestionSessionId");
     expect(screen.getByTestId("location")).not.toHaveTextContent("suggestionHandoff");
-    expect(store.getState().toast.toasts.map(({ severity }) => severity)).toEqual(["error", "info"]);
+    expect(store.getState().toast.toasts.map(({ severity }) => severity)).toEqual(["error"]);
   });
 
   for (const language of ["en", "fr"]) {

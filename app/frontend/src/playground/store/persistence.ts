@@ -9,9 +9,8 @@
 const CHAT_KEY = "playground_chat_state";
 const MAX_PERSISTED_MESSAGES = 250;
 const MAX_PERSISTED_CONTENT_CHARS = 20_000;
-const MAX_PRESERVED_CONTENT_CHARS = 100_000;
+const MAX_PERSISTED_IMPORTED_CONTENT_CHARS = 100_000;
 let lastSaveFailed = false;
-let lastSaveShortenedPreservedContent = false;
 
 type PersistedState = Record<string, unknown>;
 
@@ -65,10 +64,11 @@ const isPersistableMessage = (message: unknown): message is PersistableMessage =
 
 const trimMessagesForPersistence = (
   messages: unknown,
-  onPreservedContentTruncated?: () => void,
+  importedContentLimit: number,
+  onImportedContentTrimmed?: () => void,
 ): PersistableMessage[] => {
   const contentLimit = (message: PersistableMessage) =>
-    message.preserveFullContent === true ? MAX_PRESERVED_CONTENT_CHARS : MAX_PERSISTED_CONTENT_CHARS;
+    message.preserveFullContent === true ? importedContentLimit : MAX_PERSISTED_CONTENT_CHARS;
 
   if (
     Array.isArray(messages)
@@ -87,7 +87,7 @@ const trimMessagesForPersistence = (
   return recent.map((message) => {
     const limit = contentLimit(message);
     if (message.content.length <= limit) return message;
-    if (message.preserveFullContent === true) onPreservedContentTruncated?.();
+    if (message.preserveFullContent === true) onImportedContentTrimmed?.();
     return { ...message, content: message.content.slice(0, limit) };
   });
 };
@@ -136,13 +136,17 @@ const migratePersistedState = (parsed: PersistedState): PersistedState => {
 /**
  * Persists redux state to localStorage while excluding sensitive auth data.
  */
-export function createPersistableState(
+export function createPersistableState(state: unknown): PersistedState {
+  return projectPersistableState(state, MAX_PERSISTED_IMPORTED_CONTENT_CHARS);
+}
+
+function projectPersistableState(
   state: unknown,
-  onPreservedContentTruncated?: () => void,
+  importedContentLimit: number,
+  onImportedContentTrimmed?: () => void,
 ): PersistedState {
   const source = asRecord(state);
   const nextState: PersistedState = {};
-
   PERSISTED_SLICE_KEYS.forEach((key: PersistedSliceKey) => {
     if (!(key in source)) {
       return;
@@ -151,7 +155,7 @@ export function createPersistableState(
     if (key === "chat") {
       const chat = asRecord(source.chat);
       const nextChat: Record<string, unknown> = {
-        messages: trimMessagesForPersistence(chat.messages, onPreservedContentTruncated),
+        messages: trimMessagesForPersistence(chat.messages, importedContentLimit, onImportedContentTrimmed),
       };
 
       if (
@@ -174,6 +178,28 @@ export function createPersistableState(
           typeof ui.isSidebarCollapsed === "boolean" ? ui.isSidebarCollapsed : false,
       };
       return;
+    }
+
+    if (key === "sessions") {
+      const slice = asRecord(source.sessions);
+      const currentSessions = slice.sessions;
+      if (Array.isArray(currentSessions)) {
+        const sessions = currentSessions.map((entry: unknown) => {
+          const session = asRecord(entry);
+          // Imported titles repeat the original question in the persisted snapshot.
+          if (typeof session.suggestionHandoffId === "string"
+            && typeof session.name === "string"
+            && session.name.length > importedContentLimit) {
+            onImportedContentTrimmed?.();
+            return { ...session, name: session.name.slice(0, importedContentLimit) };
+          }
+          return entry;
+        });
+        if (sessions.some((session, index) => session !== currentSessions[index])) {
+          nextState.sessions = { ...slice, sessions };
+          return;
+        }
+      }
     }
 
     nextState[key] = source[key];
@@ -236,26 +262,45 @@ export function shouldPersistAction(actionType: string | undefined): boolean {
   return PERSISTED_ACTION_PREFIXES.some((prefix) => actionType.startsWith(prefix));
 }
 
-/**
- * Persists a pre-projected durable playground state snapshot.
- */
-export function saveChatState(state: unknown) {
+export type ChatSaveResult = "saved" | "shortened" | "failed";
+
+const saveSucceeded = (shortened: boolean): ChatSaveResult => {
+  lastSaveFailed = false;
+  return shortened ? "shortened" : "saved";
+};
+
+const saveFailed = (error: unknown): ChatSaveResult => {
+  if (!lastSaveFailed) {
+    console.error("Could not save playground conversations", error);
+  }
+  lastSaveFailed = true;
+  return "failed";
+};
+
+export function saveChatState(state: unknown): ChatSaveResult {
+  let shortened = false;
   try {
-    let shortened = false;
-    const snapshot = createPersistableState(state, () => { shortened = true; });
+    const snapshot = projectPersistableState(state, MAX_PERSISTED_IMPORTED_CONTENT_CHARS, () => {
+      shortened = true;
+    });
     localStorage.setItem(CHAT_KEY, JSON.stringify(snapshot));
-    if (shortened && !lastSaveShortenedPreservedContent) {
-      console.warn("Some imported conversation content was shortened in local storage");
-    }
-    lastSaveShortenedPreservedContent = shortened;
-    lastSaveFailed = false;
-    return true;
+    return saveSucceeded(shortened);
   } catch (error) {
-    if (!lastSaveFailed) {
-      console.error("Could not save playground conversations", error);
+    if (!(error instanceof DOMException) || error.name !== "QuotaExceededError") {
+      return saveFailed(error);
     }
-    lastSaveFailed = true;
-    return false;
+
+    shortened = false;
+    try {
+      const compact = projectPersistableState(state, MAX_PERSISTED_CONTENT_CHARS, () => {
+        shortened = true;
+      });
+      if (!shortened) return saveFailed(error);
+      localStorage.setItem(CHAT_KEY, JSON.stringify(compact));
+      return saveSucceeded(true);
+    } catch (retryError) {
+      return saveFailed(retryError);
+    }
   }
 }
 

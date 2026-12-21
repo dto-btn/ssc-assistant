@@ -1,7 +1,10 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { rootReducer } from "..";
-import { ensureCurrentSession, importSuggestion, restoreSuggestionSession } from "./suggestionThunks";
+import { importSuggestion } from "./suggestionThunks";
+import { ensureCurrentSession, restoreOrStartSession } from "./sessionThunks";
+import { persistPlaygroundState } from "./persistenceThunks";
+import i18n from "../../../i18n";
 import { addSession } from "../slices/sessionSlice";
 import { addMessage } from "../slices/chatSlice";
 import { loadChatState, saveChatState } from "../persistence";
@@ -29,8 +32,7 @@ describe("importSuggestion", () => {
       createdAt: 1,
       isNewChat: true,
     }));
-    const { sessionId, saved } = store.dispatch(importSuggestion({ handoffId: "first", context }));
-    expect(saved).toBe(true);
+    const sessionId = store.dispatch(importSuggestion({ handoffId: "first", context }));
     const state = store.getState();
     expect(state.sessions.sessions).toHaveLength(2);
     expect(state.sessions.currentSessionId).toBe(sessionId);
@@ -64,7 +66,7 @@ describe("importSuggestion", () => {
     expect(store.dispatch(importSuggestion({ handoffId: "first", context }))).toEqual(first);
     expect(store.getState().chat.messages).toHaveLength(2);
     const second = store.dispatch(importSuggestion({ handoffId: "second", context }));
-    expect(second.sessionId).not.toBe(first.sessionId);
+    expect(second).not.toBe(first);
     expect(store.getState().sessions.sessions).toHaveLength(2);
     expect(store.getState().chat.messages).toHaveLength(4);
   });
@@ -76,7 +78,7 @@ describe("importSuggestion", () => {
     { query: `${"q".repeat(78)}😀rest`, name: `${"q".repeat(78)}…` },
   ])("limits the session name while keeping the full question", ({ query, name }) => {
     const store = configureStore({ reducer: rootReducer });
-    const { sessionId } = store.dispatch(importSuggestion({
+    const sessionId = store.dispatch(importSuggestion({
       handoffId: "long-name",
       context: { ...context, original_query: query },
     }));
@@ -97,15 +99,16 @@ describe("importSuggestion", () => {
       throw new DOMException("Quota exceeded", "QuotaExceededError");
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    store.dispatch(persistPlaygroundState());
     const first = store.dispatch(importSuggestion({ handoffId: "first", context }));
-    expect(first.saved).toBe(false);
+    store.dispatch(persistPlaygroundState());
     expect(store.getState().chat.messages).toHaveLength(2);
-    expect(store.getState().toast.toasts).toHaveLength(0);
+    expect(store.getState().toast.toasts).toMatchObject([{
+      severity: "error", message: i18n.t("playground:suggestion.errors.save"),
+    }]);
     write.mockRestore();
-    expect(store.dispatch(importSuggestion({ handoffId: "first", context }))).toEqual({
-      sessionId: first.sessionId,
-      saved: true,
-    });
+    expect(store.dispatch(importSuggestion({ handoffId: "first", context }))).toBe(first);
+    expect(store.getState().toast.toasts).toMatchObject([{ severity: "info" }]);
     expect(loadChatState()).toMatchObject({ chat: { messages: store.getState().chat.messages } });
     expect(store.getState().chat.messages).toHaveLength(2);
   });
@@ -117,10 +120,10 @@ describe("importSuggestion", () => {
       original_query: "q".repeat(2_000),
       content: "a".repeat(25_000),
     };
-    const { sessionId } = store.dispatch(importSuggestion({ handoffId: "long", context: longContext }));
+    const sessionId = store.dispatch(importSuggestion({ handoffId: "long", context: longContext }));
     store.dispatch(addMessage({ sessionId, role: "user", content: "q".repeat(20_001) }));
     store.dispatch(addMessage({ sessionId, role: "assistant", content: "a".repeat(25_000) }));
-    expect(saveChatState(store.getState())).toBe(true);
+    expect(saveChatState(store.getState())).toBe("saved");
     expect(loadChatState()).toMatchObject({
       chat: { messages: [
         { content: longContext.original_query, preserveFullContent: true },
@@ -131,6 +134,25 @@ describe("importSuggestion", () => {
     });
   });
 
+  it("warns once when quota forces a shorter local copy without changing the open answer", () => {
+    const store = configureStore({ reducer: rootReducer });
+    const write = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (value.length > 30_000) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      write.call(this, key, value);
+    });
+    const content = "a".repeat(40_000);
+    store.dispatch(importSuggestion({ handoffId: "long", context: { ...context, content } }));
+    store.dispatch(persistPlaygroundState());
+    expect(store.getState().chat.messages[1].content).toBe(content);
+    expect(loadChatState()).toMatchObject({
+      chat: { messages: [{ role: "user" }, { content: content.slice(0, 20_000), citations: context.citations }] },
+    });
+    expect(store.getState().toast.toasts).toMatchObject([{
+      severity: "warning", message: i18n.t("playground:persistence.shortened"),
+    }]);
+  });
+
   describe("suggestion session selection", () => {
     it("restores an existing session", () => {
       const store = configureStore({ reducer: rootReducer });
@@ -139,7 +161,7 @@ describe("importSuggestion", () => {
       }));
       store.dispatch(addSession({ id: "other", name: "Other", createdAt: 2, isNewChat: false }));
 
-      store.dispatch(restoreSuggestionSession("imported"));
+      store.dispatch(restoreOrStartSession("imported"));
       expect(store.getState().sessions.currentSessionId).toBe("imported");
       expect(store.getState().sessions.sessions).toHaveLength(2);
     });
@@ -149,7 +171,7 @@ describe("importSuggestion", () => {
       store.dispatch(addSession({ id: "draft", name: "Draft", createdAt: 1, isNewChat: true }));
       store.dispatch(addSession({ id: "other", name: "Other", createdAt: 2, isNewChat: false }));
 
-      expect(store.dispatch(restoreSuggestionSession("missing"))).toBeUndefined();
+      store.dispatch(restoreOrStartSession("missing"));
       expect(store.getState().sessions.currentSessionId).toBe("draft");
       expect(store.getState().sessions.sessions).toHaveLength(2);
     });
@@ -158,14 +180,14 @@ describe("importSuggestion", () => {
       const store = configureStore({ reducer: rootReducer });
       store.dispatch(addSession({ id: "existing", name: "Existing", createdAt: 1, isNewChat: false }));
 
-      expect(store.dispatch(restoreSuggestionSession("existing"))).toBeUndefined();
+      store.dispatch(restoreOrStartSession("existing"));
       expect(store.getState().sessions.currentSessionId).toBe("existing");
       expect(store.getState().sessions.sessions).toHaveLength(1);
     });
 
     it("starts a draft when no restored session was specified", () => {
       const store = configureStore({ reducer: rootReducer });
-      expect(store.dispatch(restoreSuggestionSession(undefined))).toBeUndefined();
+      store.dispatch(restoreOrStartSession(undefined));
       expect(store.getState().sessions.sessions).toHaveLength(1);
       expect(store.getState().sessions.sessions[0].isNewChat).toBe(true);
     });

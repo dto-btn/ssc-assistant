@@ -103,7 +103,7 @@ Streaming response example (each line is a JSON object):
     "reason": null,
     "requester": "mysscplus",
     "success": true,
-    "timestamp": "2026-06-15T10:01:26.461Z"
+    "timestamp": "2026-11-09T12:00:00.123Z"
 }
 ```
 
@@ -128,13 +128,26 @@ A successful hand-off creates a new sidebar conversation named after the origina
 question, containing the question, saved answer, and native citation chips/drawer.
 It does not generate another answer or reuse an existing empty draft. The answer's
 `language` marks its content for assistive technology without changing the user's
-interface language preference. Existing conversations are preserved.
+interface language preference. The playground limits the sidebar title to 80
+characters while retaining the full question. Existing conversations are preserved.
 
-The completed conversation is saved immediately to `localStorage` and submitted
-to the existing archive/outbox mechanism. Navigation state is replaced with only
-the imported session ID, so refreshing restores that conversation without fetching
-or importing the answer again. A separate visit to the callback intentionally
-creates another conversation, even for the same question.
+The completed conversation is submitted to the existing archive/outbox mechanism,
+and the app immediately attempts to save it to `localStorage`. The local copy caps
+the imported question, answer, and title at 100,000 characters each. Follow-up
+messages use the normal 20,000-character cap. If the browser rejects the save
+because of its storage quota, the app retries once with imported text capped at
+20,000 characters when that makes the snapshot smaller. The open conversation and
+its citations are not changed by trimming the local copy. The app warns if
+imported text was shortened or the save still fails.
+
+The playground replaces the hand-off in navigation state with the session ID, so refreshing
+restores the saved conversation without fetching or importing the answer again.
+A separate visit to the callback intentionally creates another conversation, even
+for the same question.
+
+Legacy chat saves the conversation to its history, selects it, and removes the
+hand-off from navigation state. If saving fails, the answer remains visible with
+a warning in the selected interface language.
 
 Missing identifiers, API failures (`success: false`), invalid response shapes, and
 network/unknown failures display persistent errors in the selected interface
@@ -142,8 +155,9 @@ language (English or French). Local-save failures also display an explicit warni
 Successful responses are rejected as invalid if the question exceeds 2,000
 characters, the answer exceeds 100,000 characters, there are more than 50
 citations, a citation title exceeds 500 characters, or a citation URL exceeds
-8,192 characters. Existing preserved messages are limited to 100,000 characters
-when saved locally; their in-memory content is unchanged.
+8,192 characters. Citation URLs must use HTTP(S) or a single-slash app path
+such as `/pmcoe-sept-2025/fr/Charte.docx`.
+
 Language changes are saved in the shared language-preference cookie, so opening
 the callback through a full-page navigation preserves the selected interface
 language even when the link is missing its suggestion identifier.
@@ -166,6 +180,9 @@ Before deploying, also verify a real saved suggestion in dev/staging:
 6. Repeat in French and verify each error case with controlled API responses.
 
 ### Fetching a saved suggestion directly
+
+The GET response uses the `timestamp` format shown above: ISO 8601 in UTC,
+with millisecond precision and a trailing `Z`.
 
 Via `curl`:
 

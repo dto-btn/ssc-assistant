@@ -67,7 +67,7 @@ function renderTopBar(
 describe("TopBar", () => {
   /**
    * Test that the TopBar renders the essential branding elements:
-   * - App Title (SSC Assistant)
+   * - App title (SSC Assistant)
    * - Logo (with correct alt text)
    * - Development Banner (if configured)
    */

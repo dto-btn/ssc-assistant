@@ -1,7 +1,9 @@
-import { PublicClientApplication } from "@azure/msal-browser";
+import { InteractionStatus, PublicClientApplication } from "@azure/msal-browser";
 import {
   AuthenticatedTemplate,
   UnauthenticatedTemplate,
+  useIsAuthenticated,
+  useMsal,
 } from "@azure/msal-react";
 import ConnectingScreen from "./screens/ConnectingScreen";
 import { MsalProvider } from "@azure/msal-react";
@@ -11,10 +13,21 @@ import { AppRoutes } from "./routes/AppRoutes";
 import MSClarity from "./components/MSClarity";
 import { AppSnackbars } from "./components/AppSnackbar";
 import { useTranslation } from "react-i18next";
+import { SuggestionLoadingStatus } from "./routes/SuggestionLoadingStatus";
 
 interface AppProps {
   instance: PublicClientApplication;
 }
+
+const SuggestionAuthLoading = () => {
+  const { inProgress } = useMsal();
+  const isAuthenticated = useIsAuthenticated();
+  const isWaiting = inProgress === InteractionStatus.Startup
+    || (inProgress === InteractionStatus.HandleRedirect && !isAuthenticated);
+  return window.location.pathname === "/suggest-callback" && isWaiting
+    ? <SuggestionLoadingStatus />
+    : null;
+};
 
 export const App = ({ instance }: AppProps) => {
   const { t } = useTranslation();
@@ -49,6 +62,7 @@ export const App = ({ instance }: AppProps) => {
       <CssBaseline />
       <AppErrorBoundary>
         <MsalProvider instance={instance}>
+          <SuggestionAuthLoading />
           <UnauthenticatedTemplate>
             <ConnectingScreen />
           </UnauthenticatedTemplate>

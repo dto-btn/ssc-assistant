@@ -136,18 +136,68 @@ describe("playground persistence migration", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const state = { chat: { messages: [] } };
 
-    expect(saveChatState(state)).toBe(false);
-    expect(saveChatState(state)).toBe(false);
+    expect(saveChatState(state)).toBe("failed");
+    expect(saveChatState(state)).toBe("failed");
     expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith("Could not save playground conversations", error);
 
     failing = false;
-    expect(saveChatState(state)).toBe(true);
+    expect(saveChatState(state)).toBe("saved");
     failing = true;
-    expect(saveChatState(state)).toBe(false);
+    expect(saveChatState(state)).toBe("failed");
     expect(log).toHaveBeenCalledTimes(2);
     failing = false;
-    expect(saveChatState(state)).toBe(true);
+    expect(saveChatState(state)).toBe("saved");
+  });
+
+  it("retries a quota failure with shorter imported text and keeps other sessions", () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage, key, value,
+    ) {
+      if (value.length > 30_000) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      originalSetItem.call(this, key, value);
+    });
+    const log = vi.spyOn(console, "error");
+    const sessions = { sessions: [{ id: "imported", suggestionHandoffId: "handoff" }, { id: "other" }] };
+    const imported = {
+      id: "m1", sessionId: "imported", role: "assistant", timestamp: 1,
+      content: "a".repeat(40_000), preserveFullContent: true,
+      citations: [{ title: "Source", url: "https://example.com" }],
+    };
+    const other = { id: "m2", sessionId: "other", role: "user", timestamp: 2, content: "Keep me" };
+
+    expect(saveChatState({ sessions, chat: { messages: [imported, other] } })).toBe("shortened");
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(log).not.toHaveBeenCalled();
+    expect(loadChatState()).toMatchObject({
+      sessions,
+      chat: { messages: [{ ...imported, content: "a".repeat(20_000) }, other] },
+    });
+    expect(imported.content).toHaveLength(40_000);
+  });
+
+  it.each([
+    ["QuotaExceededError", 2],
+    ["SecurityError", 1],
+  ])("preserves the previous snapshot when a write ends in %s", (errorName, attempts) => {
+    const state = { chat: { messages: [] } };
+    expect(saveChatState(state)).toBe("saved");
+    const before = localStorage.getItem("playground_chat_state");
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage write failed", errorName);
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    expect(saveChatState({
+      chat: { messages: [{
+        id: "m1", sessionId: "imported", role: "assistant", timestamp: 1,
+        content: "a".repeat(30_000), preserveFullContent: true,
+      }] },
+    })).toBe("failed");
+    expect(write).toHaveBeenCalledTimes(attempts);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("playground_chat_state")).toBe(before);
   });
 
   it("applies the normal limit to unmarked messages in legacy imported sessions", () => {
@@ -169,27 +219,27 @@ describe("playground persistence migration", () => {
     });
   });
 
-  it("caps oversized preserved messages only in the saved copy, keeping other conversations", () => {
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const oversized = {
-      id: "m1", sessionId: "imported", role: "assistant", timestamp: 1,
-      content: "a".repeat(100_001), preserveFullContent: true,
+  it("shortens only oversized preserved text and titles in the saved copy", () => {
+    const exact = "a".repeat(100_000);
+    const oversized = `${exact}b`;
+    const session = { id: "imported", suggestionHandoffId: "handoff", name: oversized };
+    const message = {
+      id: "m1", sessionId: session.id, role: "assistant", timestamp: 1,
+      content: exact, preserveFullContent: true,
       citations: [{ title: "Source", url: "/source" }],
     };
-    const exact = {
-      id: "m2", sessionId: "imported", role: "assistant", timestamp: 2,
-      content: "b".repeat(100_000), preserveFullContent: true,
-    };
-    const other = { id: "m3", sessionId: "other", role: "user", timestamp: 3, content: "Keep me" };
-    const state = { chat: { messages: [oversized, exact, other] } };
-    expect(saveChatState(state)).toBe(true);
-    expect(saveChatState(state)).toBe(true);
-    expect(warning).toHaveBeenCalledTimes(1);
+    const longer = { ...message, id: "m2", content: oversized };
+    expect(saveChatState({ chat: { messages: [message] } })).toBe("saved");
+    expect(saveChatState({
+      sessions: { sessions: [session] },
+      chat: { messages: [message, longer] },
+    })).toBe("shortened");
     expect(loadChatState()).toMatchObject({
-      chat: { messages: [{ ...oversized, content: "a".repeat(100_000) }, exact, other] },
+      sessions: { sessions: [{ ...session, name: exact }] },
+      chat: { messages: [message, { ...longer, content: exact }] },
     });
-    expect(oversized.content).toHaveLength(100_001);
-    expect(saveChatState({ chat: { messages: [other] } })).toBe(true);
+    expect(session.name).toBe(oversized);
+    expect(longer.content).toBe(oversized);
   });
 
   it("detects when only transient slices changed so persistence can be skipped", () => {

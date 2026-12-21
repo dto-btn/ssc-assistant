@@ -313,7 +313,7 @@ const buildCitationFromRecord = (
 
   const normalizedTitle = (title || "").trim().toLowerCase();
   const normalizedContent = (content || "").trim().toLowerCase();
-  const looksLikeFile = Boolean(title && /(\.pdf$|\.docx?$|\.pptx?$|-pdf$|guide|manual|policy|framework|operating|process|standard)/i.test(title));
+  const looksLikeFile = Boolean(title && /(\.pdf$|\.docx?$|\.pptx?$|-(pdf|docx?)$|guide|manual|policy|framework|operating|process|standard)/i.test(title));
   const hasMeaningfulExcerpt = Boolean(content && content.trim().length >= 35);
   const isMetadataNoiseTitle = /^(query|doc[\s_]?id|id|score|metadata|filter|filters|source id)$/i.test(normalizedTitle);
   const isMetadataNoiseContent = /^(query|doc[\s_]?id|id|score|metadata)$/i.test(normalizedContent);
