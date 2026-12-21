@@ -46,14 +46,21 @@ test('opens and closes the mobile session drawer around session selection', asyn
   });
 
   await playground.goto();
+  await expect(playground.page.getByText('Mobile archived response A.')).toHaveCount(0);
+  await expect(playground.page.getByText('Mobile archived response B.')).toHaveCount(0);
+
+  await playground.sidebarToggle().click();
+  await expect(playground.sessionNavigation()).toBeVisible();
+  await playground.page.getByRole('button', { name: 'Mobile remote chat A' }).click();
+  await expect(playground.sessionNavigation()).toBeHidden();
   await expect(playground.page.getByText('Mobile archived response A.')).toBeVisible();
   await expect(playground.page.getByText('Mobile archived response B.')).toHaveCount(0);
 
   await playground.sidebarToggle().click();
   await expect(playground.sessionNavigation()).toBeVisible();
+  await playground.page.getByRole('button', { name: 'Mobile remote chat B' }).click();
 
-  await playground.selectSession('Mobile remote chat B');
-
+  await expect(playground.sessionNavigation()).toBeHidden();
   await expect(playground.page.getByText('Mobile archived response B.')).toBeVisible();
   await expect(playground.page.getByText('Mobile archived response A.')).toHaveCount(0);
   await expect(playground.composer()).toBeVisible();

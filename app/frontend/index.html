@@ -7,7 +7,47 @@
     <title>SSC Assistant</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="suggestion-startup" role="status" aria-live="polite" hidden>
+        <span class="suggestion-startup-spinner" aria-hidden="true"></span>
+        <span id="suggestion-startup-message"></span>
+      </div>
+    </div>
+    <style>
+      #suggestion-startup:not([hidden]) {
+        display: flex;
+        position: fixed;
+        inset: 0;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 32px;
+        font-family: Arial, sans-serif;
+      }
+      .suggestion-startup-spinner {
+        flex-shrink: 0;
+        width: 20px;
+        height: 20px;
+        border: 2px solid #ddd;
+        border-top-color: #1976d2;
+        border-radius: 50%;
+        animation: suggestion-spin 1s linear infinite;
+      }
+      @keyframes suggestion-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .suggestion-startup-spinner { animation: none; }
+      }
+    </style>
+    <script>
+      if (window.location.pathname === "/suggest-callback") {
+        const french = document.cookie.split("; ").some((cookie) => cookie === "lang_setting=fr");
+        const status = document.getElementById("suggestion-startup");
+        status.lang = french ? "fr" : "en";
+        document.getElementById("suggestion-startup-message").textContent =
+          french ? "Chargement de votre suggestion..." : "Loading your suggestion...";
+        status.hidden = false;
+      }
+    </script>
     <div id="modal-root"></div>
     <script type="module" src="/src/index.tsx"></script>
   </body>
