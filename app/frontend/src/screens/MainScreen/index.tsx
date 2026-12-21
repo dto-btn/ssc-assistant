@@ -15,9 +15,9 @@ import { v4 as uuidv4 } from "uuid";
 import { bookReservation } from "../../api/api";
 import { UserContext } from "../../stores/UserContext";
 import { DeleteConversationConfirmation } from "../../components/DeleteConversationConfirmation";
-import { useLocation } from "react-router";
-import { z } from "zod";
+import { useLocation, useNavigate } from "react-router";
 import { SuggestionHandoffSchema } from "../../api/suggestionContext.models";
+import { z } from "zod";
 import { useAppStore } from "../../stores/AppStore";
 import Typography from "@mui/material/Typography";
 import { SNACKBAR_DEBOUNCE_KEYS, LEFT_MENU_WIDTH } from "../../constants";
@@ -30,6 +30,11 @@ import { useApiRequestService } from "./useApiRequestService";
 import { tt } from "../../i18n/tt";
 import Suggestions from "../../components/Suggestions";
 import type { PlaygroundExportFormat } from "../../playground/export/sessionExport";
+
+export const escapeMd = (value: string): string =>
+  value
+    .replace(/[\\`*_{}\[\]()#+\-.!|<>]/g, "\\$&")
+    .replace(/\s+/g, " ");
 
 const MainScreen = () => {
   const { t } = useTranslation();
@@ -70,6 +75,7 @@ const MainScreen = () => {
   const userData = useContext(UserContext);
 
   const location = useLocation();
+  const navigate = useNavigate();
   const [chatIndexToLoadOrDelete, setChatIndexToLoadOrDelete] = useState<
     number | null
   >(null);
@@ -364,93 +370,132 @@ const MainScreen = () => {
 
   const processedSuggestionRef = useRef(new Set<string>());
   useEffect(() => {
-    const state = z.record(z.unknown()).safeParse(location.state);
-    if (state.success && Object.hasOwn(state.data, "suggestionHandoff")) {
-      const handoff = SuggestionHandoffSchema.safeParse(state.data.suggestionHandoff);
-      const uniqueKey = handoff.success ? `handoff:${handoff.data.handoffId}` : `invalid:${location.key}`;
-      if (processedSuggestionRef.current.has(uniqueKey)) return;
-      processedSuggestionRef.current.add(uniqueKey);
+    const stateResult = z.record(z.unknown()).safeParse(location.state);
+    if (!stateResult.success || !Object.hasOwn(stateResult.data, "suggestionHandoff")) {
+      return;
+    }
 
-      const showError = (msg: string) => {
-        showSnackbar(msg, SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR);
-        console.error("ERROR: suggestion hand-off", msg);
+    const { suggestionHandoff, ...remainingState } = stateResult.data;
+    const parsed = SuggestionHandoffSchema.safeParse(suggestionHandoff);
+    const uniqueKey = parsed.success ? `handoff:${parsed.data.handoffId}` : `invalid:${location.key}`;
+    const consumeHandoff = () => navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      { replace: true, state: Object.keys(remainingState).length ? remainingState : null },
+    );
+    if (processedSuggestionRef.current.has(uniqueKey)) {
+      consumeHandoff();
+      return;
+    }
+    processedSuggestionRef.current.add(uniqueKey);
+
+    if (!parsed.success) {
+      console.error("Suggestion hand-off failed validation", parsed.error.issues);
+      showSnackbar(t("playground:suggestion.errors.validation"), SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR);
+      consumeHandoff();
+      return;
+    }
+    const parsedSuggestionContext = parsed.data;
+    if (parsedSuggestionContext.success) {
+      let conversationString = "";
+      conversationString += parsedSuggestionContext.context.content;
+      conversationString += "\n\n";
+      conversationString += parsedSuggestionContext.context.citations
+        .map((citation) => {
+          const url = citation.url.replace(/[<>\s]/g, (character) => encodeURIComponent(character));
+          return `- [${escapeMd(citation.title)}](<${url}>)`;
+        })
+        .join("\n");
+
+      // now create a new conversation with the context
+      const savedChatHistories = PersistenceUtils.getChatHistories();
+      const newChatIndex = savedChatHistories.length;
+      const newChatHistory: ChatHistory = {
+        chatItems: [
+          {
+            role: "user",
+            content: parsedSuggestionContext.context.original_query,
+          },
+          {
+            language: parsedSuggestionContext.context.language,
+            message: {
+              role: "assistant",
+              content: conversationString,
+            },
+          },
+        ],
+        description: parsedSuggestionContext.context.original_query,
+        uuid: uuidv4(),
+        model: getDefaultModel(),
+        isTopicSet: true, // Set to true since we have a topic
+        staticTools: [],
       };
-      if (!handoff.success) {
-        console.error("Suggestion hand-off failed validation", handoff.error.issues);
-        showError(t("playground:suggestion.errors.validation"));
-        return;
-      }
-
-      const parsedSuggestionContext = handoff.data;
-      if (parsedSuggestionContext.success) {
-        let conversationString = "";
-        conversationString += parsedSuggestionContext.context.content;
-        conversationString += "\n\n";
-        conversationString += parsedSuggestionContext.context.citations
-          .flatMap((citation) => {
-            return `
-#### ${citation.title} [link](${citation.url})
-
-`;
-          })
-          .join("\n\n");
-
-        // now create a new conversation with the context
-        const newChatIndex = chatHistoriesDescriptions.length;
+      let saved = true;
+      try {
+        PersistenceUtils.setChatHistories([...savedChatHistories, newChatHistory]);
         chatService.setCurrentChatIndex(newChatIndex);
-        const newChatHistory: ChatHistory = {
-          chatItems: [
-            {
-              role: "user",
-              content: parsedSuggestionContext.context.original_query,
-            },
-            {
-              message: {
-                role: "assistant",
-                content: conversationString,
-              },
-            },
-          ],
-          description: parsedSuggestionContext.context.original_query,
-          uuid: uuidv4(),
-          model: getDefaultModel(),
-          isTopicSet: true, // Set to true since we have a topic
-          staticTools: [],
-        };
-        setCurrentChatHistory(newChatHistory);
-        setChatHistoriesDescriptions([
-          ...chatHistoriesDescriptions,
-          parsedSuggestionContext.context.original_query,
-        ]);
+      } catch (error) {
+        saved = false;
+        console.error("Failed to save imported suggestion to localStorage", error);
+        useChatStore.getState().setCurrentChatIndex(newChatIndex);
+      }
+      setCurrentChatHistory(newChatHistory);
+      setChatHistoriesDescriptions([
+        ...savedChatHistories.map(
+          (history, index) => history.description || `Conversation ${index + 1}`,
+        ),
+        parsedSuggestionContext.context.original_query,
+      ]);
+      if (saved) {
+        showSnackbar(
+          t("playground:suggestion.opened"),
+          undefined,
+          "info",
+        );
       } else {
-        switch (parsedSuggestionContext.errorReason) {
-          case "redirect_because_context_missing":
-            showError(t("playground:suggestion.errors.missing"));
-            break;
-          case "redirect_because_context_validation_failed":
-            showError(
-              t("playground:suggestion.errors.validation")
-            );
-            break;
-          case "redirect_because_server_returned_success_false":
-            showError(
-              t("playground:suggestion.errors.server")
-            );
-            break;
-          case "redirect_with_unknown_error":
-          default:
-            showError(
-              t("playground:suggestion.errors.unknown")
-            );
-        }
+        showSnackbar(
+          t("playground:suggestion.errors.save"),
+          SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR,
+        );
+      }
+    } else {
+      const showError = (msg: string) => {
+        showSnackbar(
+          msg,
+          SNACKBAR_DEBOUNCE_KEYS.SUGGEST_CONTEXT_ERROR
+        );
+        console.error("ERROR: parsedSuggestionContext", msg);
+      };
+      switch (parsedSuggestionContext.errorReason) {
+        case "redirect_because_context_missing":
+          showError(t("playground:suggestion.errors.missing"));
+          break;
+        case "redirect_because_context_validation_failed":
+          showError(
+            t("playground:suggestion.errors.validation")
+          );
+          break;
+        case "redirect_because_server_returned_success_false":
+          showError(
+            t("playground:suggestion.errors.server")
+          );
+          break;
+        case "redirect_with_unknown_error":
+        default:
+          showError(
+            t("playground:suggestion.errors.unknown")
+          );
       }
     }
+    consumeHandoff();
   }, [
     location.state,
     location.key,
+    location.pathname,
+    location.search,
+    location.hash,
+    navigate,
     t,
     showSnackbar,
-    chatHistoriesDescriptions,
     chatService,
     getDefaultModel,
     setChatHistoriesDescriptions,

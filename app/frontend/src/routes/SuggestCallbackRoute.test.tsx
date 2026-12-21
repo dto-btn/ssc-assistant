@@ -13,6 +13,7 @@ import { useAppSelector } from "../playground/store/hooks";
 import { addSession } from "../playground/store/slices/sessionSlice";
 import { loadChatState } from "../playground/store/persistence";
 import { getSuggestionContext } from "../api/suggestionContext.api";
+import Cookies from "js-cookie";
 import i18n from "../i18n";
 
 const context = {
@@ -23,7 +24,7 @@ const context = {
   requester: "mysscplus",
   content: "The saved answer [doc1].",
   citations: [
-    { title: "First source", url: "https://example.com/first" },
+    { title: "First source", url: "/pmcoe-sept-2025/en/Charter EN.docx" },
     { title: "Additional source", url: "https://example.com/additional" },
   ],
 };
@@ -111,6 +112,9 @@ describe("suggest callback to playground", () => {
     expect(screen.getByRole("button", { name: /Additional source/ })).toBeVisible();
     expect(store.getState().sessions.sessions).toHaveLength(2);
     expect(store.getState().chat.messages).toHaveLength(2);
+    expect(screen.getByText(i18n.t("playground:suggestion.opened", { lng: "en" }))
+      .closest('[role="status"]')).toBeInTheDocument();
+    expect(store.getState().toast.toasts).toHaveLength(1);
     await waitFor(() => {
       expect(screen.getByTestId("location")).not.toHaveTextContent("suggestionHandoff");
     });
@@ -128,12 +132,47 @@ describe("suggest callback to playground", () => {
     expect(store.getState().chat.messages).toHaveLength(2);
   });
 
-  it("respects the French answer language", async () => {
-    respondWith({ ...context, language: "fr" });
-    setup();
-    await screen.findByText(/^The saved answer/, {}, { timeout: 5000 });
-    expect(i18n.language).toBe("fr");
-    expect(screen.getByRole("button", { name: /First source/ })).toBeVisible();
+  it.each([
+    ["en", "fr"],
+    ["fr", "en"],
+  ])("preserves the %s interface and marks an imported %s answer", async (currentLanguage, targetLanguage) => {
+    await i18n.changeLanguage(currentLanguage);
+    respondWith({ ...context, language: targetLanguage });
+    const { store } = setup();
+
+    const answer = await screen.findByText(/^The saved answer/, {}, { timeout: 5000 });
+    expect(answer.closest(`[lang="${targetLanguage}"]`)).toBeInTheDocument();
+    expect(screen.getByRole("button", {
+      name: i18n.t("playground:citations.inline.openNumber", { lng: currentLanguage, number: 1 }),
+    })).toHaveAttribute("lang", currentLanguage);
+    expect(i18n.language).toBe(currentLanguage);
+    expect(Cookies.get("lang_setting")).toBe(currentLanguage);
+    expect(screen.getByText(i18n.t("playground:suggestion.opened", { lng: currentLanguage }))
+      .closest('[role="status"]')).toBeInTheDocument();
+    expect(store.getState().chat.messages).toMatchObject([
+      { role: "user", content: context.original_query },
+      { role: "assistant", content: context.content, language: targetLanguage },
+    ]);
+  });
+
+  it.each(["en", "fr"])("shows a save failure in the %s interface language", async (language) => {
+    await i18n.changeLanguage(language);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+    const { store } = setup({
+      pathname: "/playground",
+      state: { suggestionHandoff: { handoffId: "failed-save", success: true, context } },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      i18n.t("playground:suggestion.errors.save", { lng: language }),
+    );
+    expect(store.getState().chat.messages).toHaveLength(2);
+    expect(store.getState().sessions.sessions).toHaveLength(2);
+    expect(screen.getByTestId("location")).toHaveTextContent("suggestionSessionId");
+    expect(screen.getByTestId("location")).not.toHaveTextContent("suggestionHandoff");
+    expect(store.getState().toast.toasts.map(({ severity }) => severity)).toEqual(["error"]);
   });
 
   for (const language of ["en", "fr"]) {
@@ -163,6 +202,16 @@ describe("suggest callback to playground", () => {
     });
   }
 
+  it("rejects an oversized saved answer without modifying conversations", async () => {
+    respondWith({ ...context, content: "a".repeat(100_001) });
+    const { store } = setup();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      i18n.t("playground:suggestion.errors.validation"),
+    );
+    expect(store.getState().sessions.sessions).toHaveLength(1);
+    expect(store.getState().chat.messages).toHaveLength(0);
+  });
+
   it("validates malformed navigation state", async () => {
     setup({ pathname: "/playground", state: {
       otherState: "preserved",
@@ -184,7 +233,6 @@ describe("suggest callback to playground", () => {
       preloadedState: { ...store.getState(), ...loadChatState() },
     });
     unmount();
-    await i18n.changeLanguage("en");
     vi.mocked(fetch).mockClear();
     render(
       <Provider store={reloadedStore}>
@@ -199,7 +247,9 @@ describe("suggest callback to playground", () => {
     await screen.findByText(/^The saved answer/, {}, { timeout: 5000 });
     expect(reloadedStore.getState().sessions.currentSessionId).toBe(sessionId);
     expect(reloadedStore.getState().chat.messages).toHaveLength(2);
+    expect(screen.getByText(/^The saved answer/).closest('[lang="fr"]')).toBeInTheDocument();
     expect(i18n.language).toBe("en");
+    expect(Cookies.get("lang_setting")).toBe("en");
     expect(fetch).not.toHaveBeenCalled();
   });
 

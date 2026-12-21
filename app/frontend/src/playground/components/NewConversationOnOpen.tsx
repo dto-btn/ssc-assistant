@@ -19,15 +19,13 @@ const errorKeys: Record<SuggestionErrorReason, string> = {
 };
 
 /**
- * Imports a validated suggestion hand-off once, applies its language, and
- * replaces navigation state with the imported session ID. On reload, restores
- * that session without overriding the user's current interface language.
+ * Replace the consumed hand-off with a session ID for reloads.
  */
 const NewConversationOnOpen = () => {
   const dispatch = useAppDispatch();
   const location = useLocation();
   const navigate = useNavigate();
-  const { t, i18n } = useTranslation("playground");
+  const { t } = useTranslation("playground");
   const processedKeys = useRef(new Set<string>());
   const initialized = useRef(false);
 
@@ -37,16 +35,6 @@ const NewConversationOnOpen = () => {
 
     const stateResult = z.record(z.unknown()).safeParse(location.state);
     const state = stateResult.success ? stateResult.data : {};
-
-    const changeLanguage = (language: "en" | "fr") => {
-      void i18n.changeLanguage(language).catch((error: unknown) => {
-        console.error("Could not set suggestion language", error);
-        dispatch(addToast({
-          message: t("suggestion.errors.unknown"),
-          severity: "error",
-        }));
-      });
-    };
 
     if (!Object.hasOwn(state, "suggestionHandoff")) {
       if (!initialized.current) {
@@ -64,7 +52,6 @@ const NewConversationOnOpen = () => {
 
     if (parsed.success && parsed.data.success) {
       const { handoffId, context } = parsed.data;
-      changeLanguage(context.language);
       remainingState.suggestionSessionId = dispatch(
         importSuggestion({ handoffId, context }),
       );
@@ -86,7 +73,7 @@ const NewConversationOnOpen = () => {
         state: Object.keys(remainingState).length ? remainingState : null,
       },
     );
-  }, [dispatch, location, navigate, t, i18n]);
+  }, [dispatch, location, navigate, t]);
 
   return null;
 };

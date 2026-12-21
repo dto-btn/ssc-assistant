@@ -6,6 +6,8 @@ import { addSession, setCurrentSession } from "../slices/sessionSlice";
 import { requestArchive } from "../middleware/archiverMiddleware";
 import { persistPlaygroundState } from "./persistenceThunks";
 
+const MAX_SESSION_NAME = 80;
+
 export const importSuggestion = ({
   handoffId,
   context,
@@ -18,13 +20,17 @@ export const importSuggestion = ({
   );
   if (existing) {
     dispatch(setCurrentSession(existing.id));
+    dispatch(persistPlaygroundState("suggestion"));
     return existing.id;
   }
 
   const sessionId = uuidv4();
+  const name = context.original_query.length > MAX_SESSION_NAME
+    ? `${context.original_query.slice(0, MAX_SESSION_NAME - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`
+    : context.original_query;
   dispatch(addSession({
     id: sessionId,
-    name: context.original_query,
+    name,
     createdAt: Date.now(),
     isNewChat: false,
     staticTools: [],
@@ -41,6 +47,7 @@ export const importSuggestion = ({
     sessionId,
     role: "assistant",
     content: context.content,
+    language: context.language,
     citations: context.citations,
     showAllCitations: true,
     preserveFullContent: true,
@@ -48,6 +55,6 @@ export const importSuggestion = ({
   dispatch(requestArchive({ sessionId }));
 
   // Persist the completed transcript before its navigation payload is consumed.
-  dispatch(persistPlaygroundState(context.language));
+  dispatch(persistPlaygroundState("suggestion"));
   return sessionId;
 };

@@ -219,6 +219,29 @@ describe("playground persistence migration", () => {
     });
   });
 
+  it("shortens only oversized preserved text and titles in the saved copy", () => {
+    const exact = "a".repeat(100_000);
+    const oversized = `${exact}b`;
+    const session = { id: "imported", suggestionHandoffId: "handoff", name: oversized };
+    const message = {
+      id: "m1", sessionId: session.id, role: "assistant", timestamp: 1,
+      content: exact, preserveFullContent: true,
+      citations: [{ title: "Source", url: "/source" }],
+    };
+    const longer = { ...message, id: "m2", content: oversized };
+    expect(saveChatState({ chat: { messages: [message] } })).toBe("saved");
+    expect(saveChatState({
+      sessions: { sessions: [session] },
+      chat: { messages: [message, longer] },
+    })).toBe("shortened");
+    expect(loadChatState()).toMatchObject({
+      sessions: { sessions: [{ ...session, name: exact }] },
+      chat: { messages: [message, { ...longer, content: exact }] },
+    });
+    expect(session.name).toBe(oversized);
+    expect(longer.content).toBe(oversized);
+  });
+
   it("detects when only transient slices changed so persistence can be skipped", () => {
     const previous = createPersistableState({
       chat: { messages: [] },
