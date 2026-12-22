@@ -724,7 +724,7 @@
     "fr": "Commentaires sur la réponse"
   },
   "chat.feedback.subtitle": {
-    "en": "We value your feedback and use it to improve SSCA. What would you like to do?",
+    "en": "We value your feedback and use it to improve SSC Assistant. What would you like to do?",
     "fr": "Vos commentaires nous aident à améliorer l'Assistant SSC. Que souhaitez-vous faire ?"
   },
   "chat.feedback.report.issue": {
@@ -772,7 +772,7 @@
     "fr": "Partagez vos idées ou suggestions pour nous aider à nous améliorer."
   },
   "chat.feedback.suggestion.detail.subtitle": {
-    "en": "Share your suggestion to help us improve SSCA.",
+    "en": "Share your suggestion to help us improve SSC Assistant.",
     "fr": "Partagez votre suggestion pour nous aider à améliorer l'Assistant SSC."
   },
   "chat.feedback.suggestion.note.label": {
