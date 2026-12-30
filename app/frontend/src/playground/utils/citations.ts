@@ -313,7 +313,7 @@ const buildCitationFromRecord = (
 
   const normalizedTitle = (title || "").trim().toLowerCase();
   const normalizedContent = (content || "").trim().toLowerCase();
-  const looksLikeFile = Boolean(title && /(\.pdf$|\.docx?$|\.pptx?$|-pdf$|guide|manual|policy|framework|operating|process|standard)/i.test(title));
+  const looksLikeFile = Boolean(title && /(\.pdf$|\.docx?$|\.pptx?$|-(pdf|docx?)$|guide|manual|policy|framework|operating|process|standard)/i.test(title));
   const hasMeaningfulExcerpt = Boolean(content && content.trim().length >= 35);
   const isMetadataNoiseTitle = /^(query|doc[\s_]?id|id|score|metadata|filter|filters|source id)$/i.test(normalizedTitle);
   const isMetadataNoiseContent = /^(query|doc[\s_]?id|id|score|metadata)$/i.test(normalizedContent);
@@ -1028,10 +1028,13 @@ export const groupCitationsByUrl = (
   citedCitations: Citation[],
   allCitations: Citation[],
   citationNumberMapping: Record<number, number>,
+  includeUnreferenced = false,
 ): GroupedCitation[] => {
   const groups = new Map<string, GroupedCitation>();
-
-  citedCitations.forEach((citation) => {
+  const entries = includeUnreferenced
+    ? allCitations.filter((citation) => isDisplayableCitationUrl(citation.url))
+    : citedCitations;
+  entries.forEach((citation) => {
     const normalizedUrl = safeDecodeUri(citation.url);
     const existing = groups.get(normalizedUrl);
     const fullIndex = allCitations.findIndex((entry) => entry === citation);
@@ -1055,6 +1058,15 @@ export const groupCitationsByUrl = (
       existing.displayNumber = displayNumber;
     }
   });
+
+  if (includeUnreferenced) {
+    let nextDisplayNumber = Math.max(0, ...Object.values(citationNumberMapping)) + 1;
+    groups.forEach((group) => {
+      if (group.displayNumber === Number.MAX_SAFE_INTEGER) {
+        group.displayNumber = nextDisplayNumber++;
+      }
+    });
+  }
 
   return Array.from(groups.values()).sort((a, b) => a.displayNumber - b.displayNumber);
 };

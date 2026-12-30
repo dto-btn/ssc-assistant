@@ -1,7 +1,43 @@
 {
+  "suggestion.loading": {
+    "en": "Loading your suggestion...",
+    "fr": "Chargement de votre suggestion..."
+  },
+  "suggestion.opened": {
+    "en": "Suggestion opened in a conversation.",
+    "fr": "Suggestion ouverte dans une conversation."
+  },
+  "suggestion.errors.missing": {
+    "en": "The suggestion link is missing its identifier. Your suggestions have not been loaded.",
+    "fr": "L'identifiant est absent du lien de suggestion. Vos suggestions n'ont pas été chargées."
+  },
+  "suggestion.errors.server": {
+    "en": "The server returned an error while loading the suggestion. Your suggestions have not been loaded.",
+    "fr": "Le serveur a renvoyé une erreur lors du chargement de la suggestion. Vos suggestions n'ont pas été chargées."
+  },
+  "suggestion.errors.validation": {
+    "en": "The suggestion context was in an unknown format. Your suggestions have not been loaded.",
+    "fr": "Le contexte de suggestion était dans un format inconnu. Vos suggestions n'ont pas été chargées."
+  },
+  "suggestion.errors.unknown": {
+    "en": "An unknown error occurred while loading the suggestion. Your suggestions have not been loaded.",
+    "fr": "Une erreur inconnue s'est produite lors du chargement de la suggestion. Vos suggestions n'ont pas été chargées."
+  },
+  "suggestion.errors.save": {
+    "en": "Your suggestion is open, but could not be saved on this device. It may be lost if you refresh the page.",
+    "fr": "Votre suggestion est ouverte, mais n'a pas pu être enregistrée sur cet appareil. Elle pourrait être perdue si vous actualisez la page."
+  },
+  "persistence.shortened": {
+    "en": "Some imported suggestion text was shortened in the copy saved on this device. The open conversation is unchanged.",
+    "fr": "Une partie du texte des suggestions importées a été abrégée dans la copie enregistrée sur cet appareil. La conversation ouverte reste inchangée."
+  },
+  "persistence.failed": {
+    "en": "Your latest conversation changes could not be saved on this device. They may be lost if you refresh the page.",
+    "fr": "Les dernières modifications de vos conversations n'ont pas pu être enregistrées sur cet appareil. Elles pourraient être perdues si vous actualisez la page."
+  },
   "page.title": {
     "en": "SSC Assistant Playground",
-    "fr": "Bac à sable de l'Assistant SPC"
+    "fr": "Bac à sable de l'Assistant SSC"
   },
   "select.or.create.session": {
     "en": "Select or create a chat session to begin.",
@@ -151,6 +187,30 @@
     "en": "Waiting for AI response",
     "fr": "En attente d'une réponse de l'IA"
   },
+  "sidebar.lastActivity": {
+    "en": "Last activity: {{time}}",
+    "fr": "Dernière activité : {{time}}"
+  },
+  "sidebar.bucket.today": {
+    "en": "Today",
+    "fr": "Aujourd'hui"
+  },
+  "sidebar.bucket.yesterday": {
+    "en": "Yesterday",
+    "fr": "Hier"
+  },
+  "sidebar.bucket.last7Days": {
+    "en": "Last 7 days",
+    "fr": "7 derniers jours"
+  },
+  "sidebar.bucket.last30Days": {
+    "en": "Last 30 days",
+    "fr": "30 derniers jours"
+  },
+  "sidebar.bucket.older": {
+    "en": "Older",
+    "fr": "Plus ancien"
+  },
   "export.label": {
     "en": "Export",
     "fr": "Exporter"
@@ -204,8 +264,8 @@
     "fr": "Qu’est-ce que l’ECGPO et pourquoi est-ce important ?"
   },
   "suggestions.pmcoe.q4": {
-    "en": "What types of documents and/or templates are available in the SSC PGoF and how can we use them?",
-    "fr": "Quels types de documents et/ou modèles sont disponibles dans le SSC CFGP et comment les utiliser ?"
+    "en": "What documents and templates are available in the Project Governance Framework, and how can we use them?",
+    "fr": "Quels documents et modèles sont disponibles dans le cadre de gouvernance des projets et comment les utiliser?"
   },
   "suggestions.pmcoe.q5": {
     "en": "What is the purpose of the OPMCA?",
@@ -272,7 +332,7 @@
     "fr": "Quel genre de questions puis-je poser sur les demandes opérationnelles (DO) ?"
   },
   "suggestions.business.pspc": {
-    "en": "Find all the BRs submited in the last 3 weeks that are from the client PSPC",
+    "en": "Find all the BRs submitted in the last 3 weeks that are from the client PSPC",
     "fr": "Trouvez toutes les demandes d'affaires soumises au cours des 3 dernières semaines provenant du client SPAC"
   },
   "suggestions.business.piechart": {
@@ -444,8 +504,8 @@
     "fr": "AVERTISSEMENT"
   },
   "disclaimer.modal.assistant.body": {
-    "en": "The SSC Assistant is in pilot phase and uses Azure OpenAI. Answers may be incorrect even if they seem reliable. Just like humans, AI can make mistakes. Your feedback is important to help us improve the tool.",
-    "fr": "L’Assistant de SPC est en phase pilote et utilise Azure OpenAI. Les réponses peuvent être inexactes même si elles semblent fiables. Comme les humains, l’IA peut faire des erreurs. Vos commentaires sont importants pour nous aider à améliorer l’outil."
+    "en": "SSC Assistant is in pilot phase and uses Azure OpenAI. Answers may be incorrect even if they seem reliable. Just like humans, AI can make mistakes. Your feedback is important to help us improve the tool.",
+    "fr": "L’Assistant SSC est en phase pilote et utilise Azure OpenAI. Les réponses peuvent être inexactes même si elles semblent fiables. Comme les humains, l’IA peut faire des erreurs. Vos commentaires sont importants pour nous aider à améliorer l’outil."
   },
   "disclaimer.modal.assistant.strong": {
     "en": "DO NOT SEND ANY PROTECTED INFORMATION IN THE CHATBOT.",
@@ -657,15 +717,15 @@
   },
   "message.label.assistant": {
     "en": "SSC Assistant's response",
-    "fr": "Réponse de l'assistant SSC"
+    "fr": "Réponse de l'Assistant SSC"
   },
   "chat.feedback.title": {
     "en": "Response Feedback",
     "fr": "Commentaires sur la réponse"
   },
   "chat.feedback.subtitle": {
-    "en": "We value your feedback and use it to improve SSCA. What would you like to do?",
-    "fr": "Vos commentaires nous aident à améliorer l'assistant SPC. Que souhaitez-vous faire ?"
+    "en": "We value your feedback and use it to improve SSC Assistant. What would you like to do?",
+    "fr": "Vos commentaires nous aident à améliorer l'Assistant SSC. Que souhaitez-vous faire ?"
   },
   "chat.feedback.report.issue": {
     "en": "Report an Issue",
@@ -712,8 +772,8 @@
     "fr": "Partagez vos idées ou suggestions pour nous aider à nous améliorer."
   },
   "chat.feedback.suggestion.detail.subtitle": {
-    "en": "Share your suggestion to help us improve SSCA.",
-    "fr": "Partagez votre suggestion pour nous aider à améliorer l'assistant SPC."
+    "en": "Share your suggestion to help us improve SSC Assistant.",
+    "fr": "Partagez votre suggestion pour nous aider à améliorer l'Assistant SSC."
   },
   "chat.feedback.suggestion.note.label": {
     "en": "Suggestion",

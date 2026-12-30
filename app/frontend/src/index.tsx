@@ -54,4 +54,13 @@ msalInstance.initialize().then(() => {
       </ThemeProvider>
     </React.StrictMode>
   );
+}, (error: unknown) => {
+  console.error("Unable to initialize authentication", error);
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <div role="alert">
+      Unable to initialize authentication. Please refresh the page.
+      <br />
+      Impossible d'initialiser l'authentification. Veuillez actualiser la page.
+    </div>
+  );
 });
